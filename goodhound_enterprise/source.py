@@ -40,6 +40,12 @@ class CypherGraphSource:
         self.possibly_truncated: list[str] = []
         #: The backend rejected the stitching query: paths beyond the hop limit are not joined.
         self.stitch_unsupported = False
+        #: Second searches over reliable relationship kinds only (see ``Settings.reliable_search``).
+        self.reliable_searches = 0
+        #: Start nodes whose reliable-only search failed: a longer, more likely path may be missing.
+        self.reliable_search_failed: list[str] = []
+        #: The backend rejected the reliable-only search: off for the rest of the run.
+        self.reliable_search_unsupported = False
 
     async def throttle(self) -> None:
         """Wait for a slot under the shared rate limit (for calls that do not go through ``query``)."""
@@ -160,7 +166,73 @@ class CypherGraphSource:
         Prefers ``allShortestPaths`` (every equally short alternative, which the reach
         probability needs) and falls back to ``shortestPath`` (one path per target): for good
         if the backend rejects it, or for this start node only if it times out.
+
+        When those paths use an unreliable relationship, the shortest paths over the reliable
+        kinds only are added (see ``Settings.reliable_search``).
         """
+        graph = await self._shortest_paths(start, start_label, max_hops)
+        return await self._add_reliable_paths(graph, start, start_label, max_hops)
+
+    @property
+    def all_shortest_unsupported(self) -> bool:
+        """The backend rejected allShortestPaths: one shortest path per target is fetched instead."""
+        return self._all_shortest_unsupported
+
+    @property
+    def reliable_search_active(self) -> bool:
+        """A second search over reliable relationship kinds runs when the shortest paths use an unreliable one."""
+        if self.reliable_search_unsupported:
+            return False
+        return self.settings.reliable_search and self.settings.risk_model == "probability"
+
+    def _needs_reliable_search(self, graph: Graph) -> bool:
+        # No path at all means none over fewer kinds either; all-reliable paths would come back unchanged.
+        return self.reliable_search_active and any(not self.settings.is_reliable(e.kind) for e in graph.edges)
+
+    async def _add_reliable_paths(self, graph: Graph, start: Node, start_label: str, max_hops: int | None) -> Graph:
+        """Merge the shortest paths over reliable relationship kinds only into ``graph``.
+
+        Under the probability model a longer path of reliable hops (ACL abuse, group
+        membership) is often more likely than the shortest path through an unreliable one
+        (RDP plus session theft), and ``allShortestPaths`` never returns it. A failure only
+        loses the extra paths: it is recorded and the start node keeps its shortest paths.
+        """
+        if not self._needs_reliable_search(graph):
+            return graph
+        kinds = self.settings.reliable_edges  # read now: OpenGraph kinds are added at run time
+        if not kinds:
+            return graph
+        if self.settings.all_shortest_paths and not self._all_shortest_unsupported:
+            build = cypher.all_shortest_paths_from
+        else:
+            build = cypher.shortest_paths_from
+        self.reliable_searches += 1
+        try:
+            extra = await self.query(build(self.settings, start_label, start.objectid, max_hops, kinds=kinds))
+        except RetryableQueryError as exc:
+            self._reliable_search_failure(start, exc)
+            return graph
+        except QueryError as exc:
+            self.reliable_search_unsupported = True
+            log.warning("The reliable-relationship search was rejected (%s); turning it off", str(exc)[:200])
+            return graph
+        except Exception as exc:  # client-side timeout or transport error
+            self._reliable_search_failure(start, exc)
+            return graph
+        if reaches_path_limit(extra, start.objectid, self.settings.paths_per_start):
+            self.possibly_truncated.append(start.objectid)
+        graph.merge(extra)
+        return graph
+
+    def _reliable_search_failure(self, start: Node, exc: BaseException) -> None:
+        self.reliable_search_failed.append(start.objectid)
+        log.warning(
+            "The reliable-relationship search failed for %s (%s); keeping its shortest paths only",
+            start.name or start.objectid,
+            str(exc)[:120],
+        )
+
+    async def _shortest_paths(self, start: Node, start_label: str, max_hops: int | None) -> Graph:
         if self.settings.all_shortest_paths and not self._all_shortest_unsupported:
             query = cypher.all_shortest_paths_from(self.settings, start_label, start.objectid, max_hops)
             try:

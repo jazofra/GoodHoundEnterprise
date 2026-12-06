@@ -30,6 +30,13 @@ session_half_life_days = 14
 # the reach probability. Falls back to shortestPath automatically if rejected.
 all_shortest_paths = true
 
+# The shortest path is not always the most likely one. When a start node's shortest
+# paths use a relationship below reliable_threshold (technique probability), also
+# fetch the shortest paths over the reliable kinds only. One extra query per such
+# start node. Probability model only.
+reliable_search = true
+reliable_threshold = 0.8
+
 # Let intermediate groups reuse another group's path: fewer queries, but their
 # reach can be underestimated.
 reuse_suffixes = false

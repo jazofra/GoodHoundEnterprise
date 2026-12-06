@@ -86,14 +86,22 @@ def _target(settings: Settings) -> str:
     return f"(t:{_label(settings.target_label)})"
 
 
-def shortest_paths_from(settings: Settings, start_label: str, objectid: str, max_hops: int | None = None) -> str:
+def shortest_paths_from(
+    settings: Settings,
+    start_label: str,
+    objectid: str,
+    max_hops: int | None = None,
+    *,
+    kinds: Iterable[str] | None = None,
+) -> str:
     """Shortest paths from one start node to every reachable Tier Zero node.
 
     Returning up to ``paths_per_start`` paths (one per target) lets the client
     choose the cheapest among the shortest, which is what GoodHound's
-    ``min(cost)`` did.
+    ``min(cost)`` did. ``kinds`` narrows the relationship kinds (default: every
+    traversable kind).
     """
-    rels = rel_types(settings.traversable_edges)
+    rels = rel_types(settings.traversable_edges if kinds is None else kinds)
     hops = max_hops or settings.max_hops
     return (
         f"MATCH p=shortestPath((s:{_label(start_label)} {{objectid: {literal(objectid)}}})"
@@ -102,9 +110,16 @@ def shortest_paths_from(settings: Settings, start_label: str, objectid: str, max
     )
 
 
-def all_shortest_paths_from(settings: Settings, start_label: str, objectid: str, max_hops: int | None = None) -> str:
+def all_shortest_paths_from(
+    settings: Settings,
+    start_label: str,
+    objectid: str,
+    max_hops: int | None = None,
+    *,
+    kinds: Iterable[str] | None = None,
+) -> str:
     """Every shortest path (not one per target) from a start node to Tier Zero."""
-    rels = rel_types(settings.traversable_edges)
+    rels = rel_types(settings.traversable_edges if kinds is None else kinds)
     return (
         f"MATCH p=allShortestPaths((s:{_label(start_label)} {{objectid: {literal(objectid)}}})"
         f"-[:{rels}*1..{max_hops or settings.max_hops}]->{_target(settings)}) "

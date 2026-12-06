@@ -12,7 +12,8 @@
     "Probability-weighted exposure": "35.84%",
     "Start nodes with a path (total paths)": "9",
     "History": "First run for this tenant: baseline recorded",
-    "Queries sent": "56"
+    "Start nodes also searched over reliable relationships": "8: their shortest paths use a relationship below 0.8 probability, so longer reliable paths were looked for too",
+    "Queries sent": "64"
   },
   "risk_model": "probability",
   "exposure": 35.84,
@@ -26,7 +27,10 @@
   "hop_limited": [],
   "stitch_unavailable": false,
   "resumed_queries": 0,
-  "settings_fingerprint": "1efc8cd6db339a55",
+  "reliable_searches": 8,
+  "reliable_search_failed": [],
+  "reliable_search_unavailable": false,
+  "settings_fingerprint": "fcd692f077d223a9",
   "settings": {
     "target_label": "Tag_Tier_Zero",
     "target_objectid": null,
@@ -39,7 +43,9 @@
     "reuse_suffixes": false,
     "stitch": true,
     "opengraph": [],
-    "dual_control_probability": 0.25
+    "dual_control_probability": 0.25,
+    "reliable_search": true,
+    "reliable_threshold": 0.8
   },
   "busiest_paths": [
     {

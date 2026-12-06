@@ -28,6 +28,12 @@ paths (more routes, higher reach), each relationship's likelihood, and how recen
 session was seen. [docs/RISK_MODEL.md](docs/RISK_MODEL.md) gives the formulas, the
 defaults and the assumptions. `--risk-model goodhound` keeps GoodHound's original formula.
 
+The shortest path is not always the most likely one: three reliable ACL hops beat RDP plus session
+theft. When a start node's shortest paths use an unreliable relationship, a second query looks for
+the shortest paths over reliable relationships only, so the longer, likelier route counts too
+(`--no-reliable-search` turns this off). See
+[docs/RISK_MODEL.md](docs/RISK_MODEL.md#the-model).
+
 Paths that leave AD and come back can be included with `--opengraph CyberArk,MSSQL`. For example, an AD
 group synced into CyberArk retrieves the vaulted password of a Tier Zero admin. CyberArk dual control
 is modelled as a shared approval per safe that the attacker must also win. See
@@ -132,7 +138,7 @@ a fallback route.
 | `-sch` schema file (Cypher writes) | `-c config.toml`: edge costs, target label, limits (read-only) |
 | `--db-skip`, `-sqlpath` | `--db-skip`, `--db` |
 | — | `--risk-model probability\|goodhound`, `--detection`, `--session-half-life`, `--sort probability` |
-| — | `--domain-sid`, `--max-hops` (≤10), `--target-label`, `--include-users`, `--reuse-suffixes`, `--no-stitch`, `--one-path-per-target`, `--concurrency`, `--rate-limit` |
+| — | `--domain-sid`, `--max-hops` (≤10), `--target-label`, `--include-users`, `--reuse-suffixes`, `--no-stitch`, `--one-path-per-target`, `--no-reliable-search`, `--reliable-threshold`, `--concurrency`, `--rate-limit` |
 | — | `--opengraph CyberArk,MSSQL` (also traverse OpenGraph extension edges), `--dual-control-probability` |
 | — | `--target-objectid` (who can reach one object, instead of Tier Zero) |
 | — | `--resume`, `--checkpoint`, `--no-checkpoint` (continue an interrupted run) |

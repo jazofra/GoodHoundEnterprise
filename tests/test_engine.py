@@ -130,8 +130,8 @@ async def test_goodhound_model_reproduces_the_original_numbers():
 
 
 async def test_suffix_reuse_saves_queries_only_when_enabled():
-    def path_queries(executor):
-        return sum("ShortestPaths(" in q and "(w:Group)" not in q for q in executor.log)
+    def path_queries(executor):  # the first search per start node (the reliable-only one leaves out CanRDP)
+        return sum("ShortestPaths(" in q and "(w:Group)" not in q and "CanRDP" in q for q in executor.log)
 
     _, executor = await run_demo(concurrency=1)
     assert path_queries(executor) == 11  # every non-Tier Zero group

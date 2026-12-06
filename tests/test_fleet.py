@@ -82,7 +82,7 @@ async def test_path_without_link_shows_what_remains(gateway):
         target_objectid=WS01,
     )
     assert "SERVER ADMINS" in out["remaining_most_likely_path"] and out["hops"] == 3
-    assert out["searched"] == "all shortest paths"
+    assert out["searched"].startswith("all shortest paths, plus the shortest paths over reliable relationships")
     assert 0 < out["reach_probability_after"] < out["reach_probability_before"]
     assert out["reach_probability_after"] == pytest.approx(out["remaining_path_probability"])
     out, _ = await call(

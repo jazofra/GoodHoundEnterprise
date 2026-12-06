@@ -54,6 +54,31 @@ When a start node's result may have been cut off at the 100-row limit, the repor
 "Start nodes at the query row limit": some of its paths may be missing, so its reach may be too low.
 The check cannot miss a cut-off result, but it can flag one that was complete.
 
+**Longer but more likely paths (reliable-relationship search).** The shortest path is not always the
+most likely one. Three reliable ACL hops (0.855³ ≈ 0.63) beat RDP plus session theft (0.38 × 0.57 ≈
+0.22), but `allShortestPaths` only ever returns the 2-hop route. So when a start node's shortest paths
+use a relationship whose technique probability is below `reliable_threshold` (default 0.8: CanRDP,
+HasSession, WriteSPN, relays, ESC9/10, unknown kinds…), a second query asks for the shortest paths over
+the reliable kinds only, and both answers form the attack graph. A kind counts as reliable if its
+probability, or a targeted probability for any target kind, reaches the threshold.
+
+- **What it fixes.** Adding a 3-hop ACL detour (Domain Users → GenericWrite → a service account in a
+  group with GenericAll on a Tier Zero admin) to the demo tenant takes the true exposure from 36.9% to
+  79.6%. Without this search the tool reports 37.1% and ranks Domain Users' RDP right first; fixing it
+  would remove 5 points, not the 13 promised. With it, the tool reports 79.6% and ranks the detour's
+  GenericAll first, which is what removing a link over every path confirms.
+- **Cost.** One query per start node whose shortest paths contain an unreliable hop (8 of the demo's
+  11 groups). Start nodes whose paths are all reliable, or that have no path, need none.
+- **Failures.** If the second query fails, the start node keeps its shortest paths and the report counts
+  it under "Reliable-relationship searches that failed". If the backend rejects it, it is turned off for
+  the run and the report says so.
+- **Still two tiers.** A path that mixes a few unreliable hops with many reliable ones, and is longer
+  than the shortest path, is still not seen. Lowering the threshold widens the second search toward the
+  first; raising it narrows it.
+- `--no-reliable-search` (or `reliable_search = false`) turns it off; `--reliable-threshold` sets the
+  threshold. Both change the settings fingerprint, so the first run after a change is not compared as
+  a trend. The GoodHound model never uses it.
+
 **4. Risk of a start node** = `100 × reach × members / enabled non-Tier Zero users`. It is the expected
 percentage of all users whose compromise reaches Tier Zero **through this start node**.
 
@@ -216,9 +241,10 @@ target's current members are reported separately and are not start nodes.
 
 - **Independence.** Relationships succeed or fail independently. Correlated defences, such as one EDR
   policy covering every host, make real alternatives less independent than modelled.
-- **Visible paths only.** Paths must be shortest per target and at most 100 per start node. Paths over
-  10 hops are only found by stitching (above). Longer detours of a start node that already has a path
-  are not counted, so reach is a lower bound in that sense.
+- **Visible paths only.** Paths must be shortest per target (overall or over reliable relationships,
+  above) and at most 100 per start node. Paths over 10 hops are only found by stitching (above). Other
+  longer detours of a start node that already has a path are not counted, so reach is a lower bound in
+  that sense.
 - **Users take their best group.** A user's probability is the best reach among their groups. Combining
   routes from different groups would push it slightly higher, so this too is a lower bound.
 - **User start nodes are estimates.** With `--include-users`, user rows are added on top of the
@@ -232,9 +258,11 @@ target's current members are reported separately and are not start nodes.
 - **Changed routes.** A start node's most likely path can change without anything being fixed, for
   example when a session ages. History counts that as a changed route. A path is "no longer seen"
   only when its start node has no path left, and "new" only when its start node had none before.
-- **Query cost.** The model adds queries: one distinct-user count per reach level, plus a few per scored
-  link. The demo tenant needs 56 queries instead of 23 (two of them for stitching), and a real tenant adds tens to a few hundred to
-  its thousands of path queries.
+- **Query cost.** The model adds queries: one reliable-relationship search per start node whose shortest
+  paths contain an unreliable hop, one distinct-user count per reach level, plus a few per scored link.
+  The demo tenant needs 64 queries instead of the GoodHound model's 26 (8 of them reliable-relationship
+  searches, 2 for stitching in both). On a real tenant the reliable searches can add up to one query per
+  group with a path; the counts add tens to a few hundred.
 
 ## Legacy mode
 

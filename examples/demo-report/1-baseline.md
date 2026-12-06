@@ -13,7 +13,8 @@
 | Probability-weighted exposure | 35.84% |
 | Start nodes with a path (total paths) | 9 |
 | History | First run for this tenant: baseline recorded |
-| Queries sent | 56 |
+| Start nodes also searched over reliable relationships | 8: their shortest paths use a relationship below 0.8 probability, so longer reliable paths were looked for too |
+| Queries sent | 64 |
 
 ## Busiest paths
 | # | Starting Node | Users | % of Users | Hops | Paths | Path Prob. | Reach Prob. | Risk | Path |

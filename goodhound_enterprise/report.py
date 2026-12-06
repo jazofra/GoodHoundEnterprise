@@ -124,6 +124,29 @@ def _summary(r: AnalysisResult) -> list[tuple[str, str]]:
         )
     if r.stitch_unavailable:
         rows.append(("Stitching", f"The backend rejected the stitching query: paths over {hops} hops are not included"))
+    if r.reliable_searches:
+        rows.append(
+            (
+                "Start nodes also searched over reliable relationships",
+                f"{r.reliable_searches}: their shortest paths use a relationship below "
+                f"{r.settings.reliable_threshold:g} probability, so longer reliable paths were looked for too",
+            )
+        )
+    if r.reliable_search_failed:
+        rows.append(
+            (
+                "Reliable-relationship searches that failed",
+                f"{len(r.reliable_search_failed)}: a longer, more likely path may be missing, "
+                "so their reach may be underestimated",
+            )
+        )
+    if r.reliable_search_unavailable:
+        rows.append(
+            (
+                "Reliable-relationship search",
+                "The backend rejected it: only the shortest paths were searched, so reach may be underestimated",
+            )
+        )
     rows.append(("Queries sent", str(r.queries_sent)))
     if r.resumed_queries:
         rows.append(("Answers reused from the interrupted run", str(r.resumed_queries)))
@@ -318,6 +341,9 @@ def to_json(r: AnalysisResult) -> str:
         "hop_limited": r.hop_limited,
         "stitch_unavailable": r.stitch_unavailable,
         "resumed_queries": r.resumed_queries,
+        "reliable_searches": r.reliable_searches,
+        "reliable_search_failed": r.reliable_search_failed,
+        "reliable_search_unavailable": r.reliable_search_unavailable,
         "settings_fingerprint": r.settings.fingerprint(),
         "settings": {
             "target_label": r.settings.target_label,
@@ -332,6 +358,8 @@ def to_json(r: AnalysisResult) -> str:
             "stitch": r.settings.stitch,
             "opengraph": r.settings.opengraph,
             "dual_control_probability": r.settings.dual_control_probability,
+            "reliable_search": r.settings.reliable_search,
+            "reliable_threshold": r.settings.reliable_threshold,
         },
         "busiest_paths": [path_dict(p) for p in r.busiest],
         "weakest_links": [

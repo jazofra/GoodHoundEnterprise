@@ -4,9 +4,11 @@ Pipeline:
 
 1. Count enabled, non-Tier Zero users (the population at risk).
 2. Page through every non-Tier Zero group and fetch the shortest paths from
-   each one to Tier Zero (one bounded query per group). They form that group's
-   *attack graph*: every visible path, each relationship with a success
-   probability.
+   each one to Tier Zero (one bounded query per group). When those use an
+   unreliable relationship (RDP, session theft...), a second query adds the
+   shortest paths over reliable relationships only, which are often longer but
+   more likely. Together they form that group's *attack graph*: every visible
+   path, each relationship with a success probability.
 3. Optionally find paths users hold in their own right (first hop is not
    ``MemberOf``): each user's first hops joined to the neighbour's attack graph.
 4. Count the enabled non-Tier Zero members (nested) of every start group.
@@ -143,6 +145,11 @@ class AnalysisResult:
     stitch_unavailable: bool = False
     # Queries answered from the checkpoint of an interrupted run (--resume).
     resumed_queries: int = 0
+    # Second searches over reliable relationship kinds only (start nodes whose shortest paths
+    # use an unreliable relationship), those that failed, and whether the backend rejected them.
+    reliable_searches: int = 0
+    reliable_search_failed: list[str] = field(default_factory=list)
+    reliable_search_unavailable: bool = False
     # Target-object mode: the target and how many enabled users already hold it as members.
     target: Node | None = None
     target_members: int | None = None
@@ -672,6 +679,9 @@ async def analyse(
         hop_limited=sorted(set(deep.hop_limited) - set(skipped)),
         stitch_unavailable=source.stitch_unsupported,
         resumed_queries=source.checkpoint.hits if source.checkpoint is not None else 0,
+        reliable_searches=source.reliable_searches,
+        reliable_search_failed=sorted(set(source.reliable_search_failed) - set(skipped)),
+        reliable_search_unavailable=source.reliable_search_unsupported,
         target=target,
         target_members=target_members,
     )

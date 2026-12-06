@@ -233,8 +233,9 @@ _NUMBER_SETTINGS = (
     "per_action_detection",
     "session_half_life_days",
     "dual_control_probability",
+    "reliable_threshold",
 )
-_BOOL_SETTINGS = ("include_users", "all_shortest_paths", "reuse_suffixes", "stitch")
+_BOOL_SETTINGS = ("include_users", "all_shortest_paths", "reuse_suffixes", "stitch", "reliable_search")
 _TEXT_SETTINGS = ("target_label", "target_objectid", "domain_sid", "risk_model")
 #: Settings that change how fast a run goes but not what it finds.
 _THROUGHPUT_SETTINGS = frozenset({"concurrency", "rate_limit", "page_size"})
@@ -345,6 +346,12 @@ class Settings:
     #: Chance of getting a password release approved when the account's CyberArk platform
     #: requires dual control: the attacker must also compromise or deceive an approver.
     dual_control_probability: float = 0.25
+    #: The shortest path is not always the most likely one: three reliable ACL hops beat RDP plus
+    #: session theft. When a start node's shortest paths use a relationship kind whose technique
+    #: probability is below ``reliable_threshold``, search again over the reliable kinds only and
+    #: merge both answers. Costs one query per such start node. Probability model only.
+    reliable_search: bool = True
+    reliable_threshold: float = 0.8
 
     def _check_types(self) -> None:
         def is_number(value: object) -> bool:
@@ -403,6 +410,8 @@ class Settings:
                 raise ValueError(f"Probability for {name} must be between 0 and 1, got {value}")
         if self.session_half_life_days < 0:
             raise ValueError("session_half_life_days must be >= 0")
+        if not 0.0 < self.reliable_threshold <= 1.0:
+            raise ValueError(f"reliable_threshold must be above 0 and at most 1, got {self.reliable_threshold}")
         if not 1 <= self.exact_path_limit <= 16:
             raise ValueError("exact_path_limit must be between 1 and 16")
         if self.concurrency < 1:
@@ -470,6 +479,19 @@ class Settings:
         if edge_kind not in self.structural_edges:
             p *= 1.0 - self.per_action_detection
         return max(0.0, min(1.0, p))
+
+    def technique_probability(self, edge_kind: str) -> float:
+        """The best technique probability a relationship kind has, over any target kind."""
+        targeted = [p for key, p in self.targeted_probability.items() if key.partition("->")[0] == edge_kind]
+        return max([self.edge_probability.get(edge_kind, self.default_probability), *targeted])
+
+    def is_reliable(self, edge_kind: str) -> bool:
+        return self.technique_probability(edge_kind) >= self.reliable_threshold
+
+    @property
+    def reliable_edges(self) -> list[str]:
+        """Traversable kinds a second search may use (see ``reliable_search``)."""
+        return [kind for kind in self.traversable_edges if self.is_reliable(kind)]
 
     def cost(self, edge_kind: str, target_kind: str | None = None) -> int:
         if target_kind:

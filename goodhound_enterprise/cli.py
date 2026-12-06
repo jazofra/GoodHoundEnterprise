@@ -209,6 +209,19 @@ def _add_run_args(run: argparse.ArgumentParser, *, default_formats: str) -> None
         help="Use shortestPath instead of allShortestPaths (fewer alternatives counted)",
     )
     q.add_argument(
+        "--no-reliable-search",
+        action="store_false",
+        default=None,
+        dest="reliable_search",
+        help="Do not search again over reliable relationships when the shortest paths use an unreliable one "
+        "(saves one query per such start node; longer, more likely paths are then missed)",
+    )
+    q.add_argument(
+        "--reliable-threshold",
+        type=float,
+        help="Technique probability (0-1) below which a relationship counts as unreliable (default 0.8)",
+    )
+    q.add_argument(
         "--opengraph",
         action="append",
         metavar="PREFIX[,PREFIX]",
@@ -351,6 +364,8 @@ def _settings(args: argparse.Namespace):
         opengraph=[p.strip() for v in args.opengraph for p in v.split(",") if p.strip()] if args.opengraph else None,
         dual_control_probability=args.dual_control_probability,
         all_shortest_paths=args.all_shortest_paths,
+        reliable_search=args.reliable_search,
+        reliable_threshold=args.reliable_threshold,
     )
 
 

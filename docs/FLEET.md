@@ -149,5 +149,6 @@ Check these before building it:
   model. Its tests also check the real Anthropic SDK's request bodies over a mocked HTTP transport.
 - **Hunter's typed tools are unknown.** How useful `bhe_finding` is depends on what they offer. Run
   `goodhound-enterprise discover` on a beta tenant first.
-- **`path_without_link` only searches shortest paths.** It uses `allShortestPaths`, falling back to
-  `shortestPath` if the backend rejects it, so a longer remaining path is not shown.
+- **`path_without_link` only searches shortest paths.** It runs the engine's own search
+  (`allShortestPaths`, falling back to `shortestPath`, plus the shortest paths over reliable
+  relationships when those use an unreliable one), so another longer remaining path is not shown.

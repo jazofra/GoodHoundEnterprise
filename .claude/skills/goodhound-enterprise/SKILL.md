@@ -72,6 +72,11 @@ MATCH p=allShortestPaths((s:Group {objectid: '<sid>'})-[:MemberOf|AdminTo|HasSes
 
 If `allShortestPaths` is rejected, use `shortestPath` (one path per target).
 
+If those paths use an unreliable hop (probability below 0.8: CanRDP, CanPSRemote, ExecuteDCOM,
+HasSession, WriteSPN, relays, ADCS ESC9/10, CoerceToTGT), ask again with the reliable kinds only (drop
+those from the list) and combine both answers. A longer path of reliable ACL hops is often more likely
+than the shortest one, and `allShortestPaths` never returns it.
+
 **Probabilities** (full table and reasoning in `docs/RISK_MODEL.md`). Each hop gets a success
 probability:
 

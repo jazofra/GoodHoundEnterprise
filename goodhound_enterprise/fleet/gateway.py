@@ -221,12 +221,15 @@ class Gateway:
 
         async def path_without_link(args: dict[str, Any]) -> Any:
             start = await self._node(args["start_objectid"])
-            try:
-                graph = await self._query(cypher.all_shortest_paths_from(settings, start.kind, start.objectid))
-                searched = "all shortest paths"
-            except QueryError:  # the backend may not support allShortestPaths
-                graph = await self._query(cypher.shortest_paths_from(settings, start.kind, start.objectid))
-                searched = "one shortest path per Tier Zero target"
+            # The engine's own search: allShortestPaths with its fallback, plus the reliable-only search.
+            graph = await self.source.shortest_paths(start, start.kind)
+            searched = (
+                "all shortest paths"
+                if settings.all_shortest_paths and not self.source.all_shortest_unsupported
+                else "one shortest path per target"
+            )
+            if self.source.reliable_search_active:
+                searched += ", plus the shortest paths over reliable relationships when those use an unreliable one"
             removed = (args["source_objectid"], args["kind"], args["target_objectid"])
             before = ctx.build(graph, start.objectid)
             reach_before = before.reach(settings).probability if before else 0.0
@@ -245,7 +248,8 @@ class Gateway:
                 "remaining_path_probability": round(path.probability, 4) if path else None,
                 "hops": path.length if path else None,
                 "searched": searched,
-                "note": "Only paths of the minimal hop length are searched; a longer remaining path would not show.",
+                "note": "Only the shortest paths are searched (and the shortest reliable ones); "
+                "another longer remaining path would not show.",
             }
 
         async def run_cypher(args: dict[str, Any]) -> Any:
