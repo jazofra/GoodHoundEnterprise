@@ -13,7 +13,8 @@
     "Start nodes with a path (total paths)": "9",
     "History": "First run for this tenant: baseline recorded",
     "Start nodes also searched over reliable relationships": "8: their shortest paths use a relationship below 0.8 probability, so longer reliable paths were looked for too",
-    "Queries sent": "64"
+    "Calibration sensitivity": "100 trials, each relationship kind's odds multiplied by e^N(0, 0.5) (about x1.6 either way). Rank Held = share of trials in which an item keeps its rank or a better one",
+    "Queries sent": "67"
   },
   "risk_model": "probability",
   "exposure": 35.84,
@@ -30,6 +31,10 @@
   "reliable_searches": 8,
   "reliable_search_failed": [],
   "reliable_search_unavailable": false,
+  "sensitivity": {
+    "trials": 100,
+    "spread": 0.5
+  },
   "settings_fingerprint": "fcd692f077d223a9",
   "settings": {
     "target_label": "Tag_Tier_Zero",
@@ -66,6 +71,7 @@
       "visible_paths": 1,
       "reach_exact": true,
       "risk": 20.75,
+      "rank_held": 97.0,
       "path": "DOMAIN USERS@CONTOSO.LOCAL - CanRDP -> APP01.CONTOSO.LOCAL - HasSession -> ADM.KLEE@CONTOSO.LOCAL",
       "edges": [
         {
@@ -105,6 +111,7 @@
       "visible_paths": 1,
       "reach_exact": true,
       "risk": 8.42,
+      "rank_held": 72.0,
       "path": "FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL",
       "edges": [
         {
@@ -136,6 +143,7 @@
       "visible_paths": 2,
       "reach_exact": true,
       "risk": 7.42,
+      "rank_held": 84.0,
       "path": "IT SUPPORT@CONTOSO.LOCAL - MemberOf -> WORKSTATION ADMINS@CONTOSO.LOCAL - AdminTo -> WS-ADMIN01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -183,6 +191,7 @@
       "visible_paths": 1,
       "reach_exact": true,
       "risk": 7.03,
+      "rank_held": 97.0,
       "path": "DEVELOPERS@CONTOSO.LOCAL - GenericWrite -> SQL ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -230,6 +239,7 @@
       "visible_paths": 2,
       "reach_exact": true,
       "risk": 5.38,
+      "rank_held": 91.0,
       "path": "HELPDESK@CONTOSO.LOCAL - MemberOf -> IT SUPPORT@CONTOSO.LOCAL - MemberOf -> WORKSTATION ADMINS@CONTOSO.LOCAL - AdminTo -> WS-ADMIN01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -279,6 +289,7 @@
       "users_exposed": 386,
       "exposure_removed": 12.85,
       "estimate": false,
+      "rank_held": 91.0,
       "hint": "Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions).",
       "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1303'})-[:HasSession]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1106'}) RETURN p LIMIT 1"
     },
@@ -292,6 +303,7 @@
       "users_exposed": 386,
       "exposure_removed": 12.85,
       "estimate": false,
+      "rank_held": 96.0,
       "hint": "Restrict Remote Desktop Users / RDP logon rights.",
       "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-513'})-[:CanRDP]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1303'}) RETURN p LIMIT 1"
     },
@@ -305,6 +317,7 @@
       "users_exposed": 38,
       "exposure_removed": 6.37,
       "estimate": false,
+      "rank_held": 62.0,
       "hint": "Fix the vulnerable certificate template (ESC1).",
       "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1207'})-[:ADCSESC1]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330'}) RETURN p LIMIT 1"
     },
@@ -318,6 +331,7 @@
       "users_exposed": 109,
       "exposure_removed": 6.03,
       "estimate": false,
+      "rank_held": 99.0,
       "hint": "Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions).",
       "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1302'})-[:HasSession]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1105'}) RETURN p LIMIT 1"
     },
@@ -331,6 +345,7 @@
       "users_exposed": 69,
       "exposure_removed": 3.45,
       "estimate": false,
+      "rank_held": 68.0,
       "hint": "Remove local admin rights; use LAPS and least privilege.",
       "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1204'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1302'}) RETURN p LIMIT 1"
     }
@@ -354,6 +369,7 @@
       "visible_paths": 1,
       "reach_exact": true,
       "risk": 20.75,
+      "rank_held": 97.0,
       "path": "DOMAIN USERS@CONTOSO.LOCAL - CanRDP -> APP01.CONTOSO.LOCAL - HasSession -> ADM.KLEE@CONTOSO.LOCAL",
       "edges": [
         {
@@ -393,6 +409,7 @@
       "visible_paths": 1,
       "reach_exact": true,
       "risk": 8.42,
+      "rank_held": 72.0,
       "path": "FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL",
       "edges": [
         {
@@ -424,6 +441,7 @@
       "visible_paths": 2,
       "reach_exact": true,
       "risk": 7.42,
+      "rank_held": 84.0,
       "path": "IT SUPPORT@CONTOSO.LOCAL - MemberOf -> WORKSTATION ADMINS@CONTOSO.LOCAL - AdminTo -> WS-ADMIN01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -471,6 +489,7 @@
       "visible_paths": 1,
       "reach_exact": true,
       "risk": 7.03,
+      "rank_held": 97.0,
       "path": "DEVELOPERS@CONTOSO.LOCAL - GenericWrite -> SQL ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -518,6 +537,7 @@
       "visible_paths": 2,
       "reach_exact": true,
       "risk": 5.38,
+      "rank_held": 91.0,
       "path": "HELPDESK@CONTOSO.LOCAL - MemberOf -> IT SUPPORT@CONTOSO.LOCAL - MemberOf -> WORKSTATION ADMINS@CONTOSO.LOCAL - AdminTo -> WS-ADMIN01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -573,6 +593,7 @@
       "visible_paths": 1,
       "reach_exact": true,
       "risk": 4.84,
+      "rank_held": null,
       "path": "SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -612,6 +633,7 @@
       "visible_paths": 1,
       "reach_exact": true,
       "risk": 4.84,
+      "rank_held": null,
       "path": "WORKSTATION ADMINS@CONTOSO.LOCAL - AdminTo -> WS-ADMIN01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -651,6 +673,7 @@
       "visible_paths": 1,
       "reach_exact": true,
       "risk": 2.59,
+      "rank_held": null,
       "path": "CONTRACTORS@CONTOSO.LOCAL - MemberOf -> DEVELOPERS@CONTOSO.LOCAL - GenericWrite -> SQL ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -706,6 +729,7 @@
       "visible_paths": 1,
       "reach_exact": true,
       "risk": 0.12,
+      "rank_held": null,
       "path": "SQL ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {

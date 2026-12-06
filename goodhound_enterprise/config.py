@@ -226,6 +226,7 @@ _INT_SETTINGS = (
     "exact_path_limit",
     "monte_carlo_samples",
     "exposure_levels",
+    "sensitivity_trials",
 )
 _NUMBER_SETTINGS = (
     "rate_limit",
@@ -234,11 +235,13 @@ _NUMBER_SETTINGS = (
     "session_half_life_days",
     "dual_control_probability",
     "reliable_threshold",
+    "sensitivity_spread",
 )
 _BOOL_SETTINGS = ("include_users", "all_shortest_paths", "reuse_suffixes", "stitch", "reliable_search")
 _TEXT_SETTINGS = ("target_label", "target_objectid", "domain_sid", "risk_model")
-#: Settings that change how fast a run goes but not what it finds.
-_THROUGHPUT_SETTINGS = frozenset({"concurrency", "rate_limit", "page_size"})
+#: Settings that change how fast a run goes, or what the report adds, but not what it finds:
+#: left out of the fingerprint, so changing them does not break the trend.
+_NOT_FINGERPRINTED = frozenset({"concurrency", "rate_limit", "page_size", "sensitivity_trials", "sensitivity_spread"})
 
 # GoodHound priced some rights higher when the target is a Domain object.
 # Keys are "EdgeKind->TargetKind".
@@ -352,6 +355,12 @@ class Settings:
     #: merge both answers. Costs one query per such start node. Probability model only.
     reliable_search: bool = True
     reliable_threshold: float = 0.8
+    #: Calibration sensitivity: re-rank the busiest paths and weakest links this many times with
+    #: every relationship kind's odds multiplied by a random factor ``exp(N(0, sensitivity_spread))``,
+    #: and report how often each item keeps its rank. The trials run in memory; scoring twice as many
+    #: weakest links for the comparison can add a few distinct-user counts. 0 turns it off.
+    sensitivity_trials: int = 100
+    sensitivity_spread: float = 0.5
 
     def _check_types(self) -> None:
         def is_number(value: object) -> bool:
@@ -410,6 +419,10 @@ class Settings:
                 raise ValueError(f"Probability for {name} must be between 0 and 1, got {value}")
         if self.session_half_life_days < 0:
             raise ValueError("session_half_life_days must be >= 0")
+        if not 0 <= self.sensitivity_trials <= 10_000:
+            raise ValueError("sensitivity_trials must be between 0 (off) and 10000")
+        if not 0.0 <= self.sensitivity_spread <= 3.0:
+            raise ValueError("sensitivity_spread must be between 0 and 3 (log-odds)")
         if not 0.0 < self.reliable_threshold <= 1.0:
             raise ValueError(f"reliable_threshold must be above 0 and at most 1, got {self.reliable_threshold}")
         if not 1 <= self.exact_path_limit <= 16:
@@ -428,7 +441,7 @@ class Settings:
         Two runs are only comparable (trend, new and resolved paths) when it matches.
         """
         relevant = {
-            name: getattr(self, name) for name in sorted(self.__dataclass_fields__) if name not in _THROUGHPUT_SETTINGS
+            name: getattr(self, name) for name in sorted(self.__dataclass_fields__) if name not in _NOT_FINGERPRINTED
         }
         return hashlib.sha256(json.dumps(relevant, sort_keys=True, default=str).encode()).hexdigest()[:16]
 

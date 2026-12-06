@@ -116,6 +116,11 @@ group's reach without the link, then recompute exposure the same way. Users who 
 don't count. Do not rank by how many paths contain a link: that ranks a link behind a path to 100% of
 users below a session link shared by a few small groups.
 
+**Robustness.** The probabilities are defaults, not measurements. When two items are within a few points
+of each other, say that their order depends on the calibration. A goodhound-enterprise report gives this
+as **Rank Held**: the share of 100 varied calibrations in which an item keeps its rank. Treat an order
+resting on items below about 70% as uncertain.
+
 ## 4. Report
 
 Produce three tables, then a plan:

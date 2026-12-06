@@ -28,6 +28,7 @@ import heapq
 import math
 import random
 import zlib
+from collections import defaultdict
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -83,9 +84,13 @@ class AttackGraph:
             ids.sort(key=lambda i: (self.edges[i].dst, self.edges[i].kind))
         self.terminals = {oid for oid, n in self.nodes.items() if n.tier_zero and oid != start.objectid}
         self._paths: list[int] | None = None  # bitmasks over edge indices
+        self._path_events: list[int] = []  # the same paths as bitmasks over events
         self._paths_overflow = False
         # Independent events: one per edge, plus one per distinct gate shared by its edges.
         self._event_p = [e.p for e in self.edges]
+        #: What each event's probability is calibrated by: the edge's relationship kind, or the
+        #: gate's family (the part of its name before ":"). Used by the sensitivity check.
+        self.event_families = [e.kind for e in self.edges]
         gates: dict[str, int] = {}
         self._edge_events: list[int] = []
         for i, e in enumerate(self.edges):
@@ -94,8 +99,15 @@ class AttackGraph:
                 if e.gate not in gates:
                     gates[e.gate] = len(self._event_p)
                     self._event_p.append(e.gate_p)
+                    self.event_families.append(e.gate.partition(":")[0])
                 mask |= 1 << gates[e.gate]
             self._edge_events.append(mask)
+        # Monte Carlo: the drawn samples (bitmasks over events) and, per excluded edge set, which
+        # samples reach Tier Zero (a bitmask over samples). Removal deltas and the sensitivity
+        # check reuse them, so every estimate for this graph comes from the same draws.
+        self._samples: list[int] | None = None
+        self._hits: dict[int, int] = {}
+        self._sample_groups: list[tuple[dict[str, int], int]] | None = None
 
     # ------------------------------------------------------------------ construction
 
@@ -216,20 +228,49 @@ class AttackGraph:
                 else:
                     stack.append((e.dst, m, seen | {e.dst}))
         self._paths, self._paths_overflow = paths, False
+        self._path_events = [self._events_of(m) for m in paths]
+
+    def _excluded_mask(self, exclude: Iterable[EdgeKey]) -> int:
+        keys = set(exclude)
+        return sum(1 << i for i, e in enumerate(self.edges) if e.key in keys)
 
     def reach(self, settings: Settings, exclude: Iterable[EdgeKey] = ()) -> Reach:
         """Probability that at least one visible path to Tier Zero works."""
         if self._paths is None:
             self._enumerate(settings.exact_path_limit)
         assert self._paths is not None
-        exclude_keys = set(exclude)
-        excluded = {i for i, e in enumerate(self.edges) if e.key in exclude_keys}
-        excluded_mask = sum(1 << i for i in excluded)
+        excluded = self._excluded_mask(exclude)
         if not self._paths_overflow:
-            paths = [m for m in self._paths if not m & excluded_mask]
-            return Reach(_union_probability([self._events_of(m) for m in paths], self._event_p), len(paths), True)
-        seed = zlib.crc32(self.start.objectid.encode())
-        return Reach(self._monte_carlo(excluded, settings.monte_carlo_samples, seed), len(self._paths), False)
+            events = [ev for m, ev in zip(self._paths, self._path_events, strict=True) if not m & excluded]
+            return Reach(_union_probability(events, self._event_p), len(events), True)
+        hits = self._sample_hits(excluded, settings.monte_carlo_samples)
+        return Reach(hits.bit_count() / settings.monte_carlo_samples, len(self._paths), False)
+
+    def shifted_reach(self, settings: Settings, shift: Mapping[str, float], exclude: Iterable[EdgeKey] = ()) -> float:
+        """Reach with the odds of every event multiplied by ``exp(shift[family])`` (sensitivity check).
+
+        An empty shift gives ``reach(...).probability``. Exact graphs are recomputed with the
+        shifted probabilities. Monte Carlo graphs reweight the samples already drawn (self-normalised
+        importance sampling): shifting the odds of an event by e^d multiplies a sample's likelihood
+        by e^d for every event of that family it contains, up to a constant. So no new draws are
+        needed, and a small shift moves the estimate smoothly.
+        """
+        if self._paths is None:
+            self._enumerate(settings.exact_path_limit)
+        assert self._paths is not None
+        excluded = self._excluded_mask(exclude)
+        if not self._paths_overflow:
+            probs = [shift_odds(p, shift.get(f, 0.0)) for p, f in zip(self._event_p, self.event_families, strict=True)]
+            events = [ev for m, ev in zip(self._paths, self._path_events, strict=True) if not m & excluded]
+            return _union_probability(events, probs)
+        samples = settings.monte_carlo_samples
+        hits = self._sample_hits(excluded, samples)
+        num = den = 0.0
+        for counts, members in self._groups(samples):
+            w = math.exp(sum(shift.get(f, 0.0) * n for f, n in counts.items()))
+            num += w * (hits & members).bit_count()
+            den += w * members.bit_count()
+        return num / den if den else 0.0
 
     def _events_of(self, edge_mask: int) -> int:
         events = 0
@@ -239,27 +280,57 @@ class AttackGraph:
             edge_mask ^= low
         return events
 
-    def _monte_carlo(self, excluded: set[int], samples: int, seed: int) -> float:
-        rng = random.Random(seed)  # same seed -> same draws: removal deltas use common random numbers
-        event_p = list(self._event_p)
-        for i in excluded:
-            event_p[i] = 0.0
+    def _draws(self, samples: int) -> list[int]:
+        """The Monte Carlo samples: which events happened, one bitmask per sample (seeded per start node)."""
+        if self._samples is None or len(self._samples) != samples:
+            rng = random.Random(zlib.crc32(self.start.objectid.encode()))
+            draws = []
+            for _ in range(samples):
+                mask = 0
+                for j, p in enumerate(self._event_p):
+                    if rng.random() < p:
+                        mask |= 1 << j
+                draws.append(mask)
+            self._samples, self._hits, self._sample_groups = draws, {}, None
+        return self._samples
+
+    def _sample_hits(self, excluded: int, samples: int) -> int:
+        """Bitmask over the samples in which some path to Tier Zero works without the excluded edges.
+
+        Every removal uses the same draws (common random numbers), so removal deltas are not noise.
+        """
+        draws = self._draws(samples)
+        if excluded in self._hits:
+            return self._hits[excluded]
         hits = 0
-        edge_events = [_bits(m) for m in self._edge_events]
-        for _ in range(samples):
-            events = [rng.random() < p for p in event_p]
-            present = [all(events[j] for j in ev) for ev in edge_events]
+        for s, events in enumerate(draws):
             stack, seen = [self.start.objectid], {self.start.objectid}
             while stack:
                 oid = stack.pop()
                 if oid in self.terminals:
-                    hits += 1
+                    hits |= 1 << s
                     break
                 for i in self.out.get(oid, ()):
-                    if present[i] and self.edges[i].dst not in seen:
+                    ev = self._edge_events[i]
+                    if events & ev == ev and not excluded >> i & 1 and self.edges[i].dst not in seen:
                         seen.add(self.edges[i].dst)
                         stack.append(self.edges[i].dst)
-        return hits / samples if samples else 0.0
+        self._hits[excluded] = hits
+        return hits
+
+    def _groups(self, samples: int) -> list[tuple[dict[str, int], int]]:
+        """Samples grouped by how many events of each family happened in them (importance weights)."""
+        draws = self._draws(samples)
+        if self._sample_groups is None:
+            family_masks: dict[str, int] = defaultdict(int)
+            for j, family in enumerate(self.event_families):
+                family_masks[family] |= 1 << j
+            grouped: dict[tuple[tuple[str, int], ...], int] = defaultdict(int)
+            for s, events in enumerate(draws):
+                counts = tuple((f, (events & m).bit_count()) for f, m in sorted(family_masks.items()))
+                grouped[counts] |= 1 << s
+            self._sample_groups = [(dict(counts), members) for counts, members in grouped.items()]
+        return self._sample_groups
 
 
 def graph_edges(
@@ -292,13 +363,12 @@ def graph_edges(
     return nodes, edges
 
 
-def _bits(mask: int) -> list[int]:
-    out = []
-    while mask:
-        low = mask & -mask
-        out.append(low.bit_length() - 1)
-        mask ^= low
-    return out
+def shift_odds(p: float, shift: float) -> float:
+    """``p`` with its odds multiplied by ``exp(shift)``. Certain (1) and impossible (0) events stay so."""
+    if shift == 0.0 or p <= 0.0 or p >= 1.0:
+        return p
+    odds = p / (1.0 - p) * math.exp(shift)
+    return odds / (1.0 + odds)
 
 
 def _union_probability(paths: list[int], probs: list[float]) -> float:

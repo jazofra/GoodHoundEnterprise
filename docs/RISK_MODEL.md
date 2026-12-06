@@ -104,6 +104,31 @@ To keep the ranking cheap and exact, candidates are scored in order of an upper 
 reductions; `max(before) − max(after) ≤ Σ(before − after)`). Scoring stops once the k-th exact score
 beats the next candidate's bound.
 
+**7. Rank held (calibration sensitivity).** The probabilities are calibration defaults, so a ranking is
+only as good as its robustness to them. Each run re-ranks the busiest paths and the weakest links under
+100 plausible calibrations. In each trial, every relationship kind's odds (and every approval gate's) are
+multiplied by their own random factor e^N(0, 0.5), which is typically ×1.6 either way: a 0.6 becomes
+anything from about 0.48 to 0.71. **Rank Held** is the share of trials in which an item keeps its rank or a
+better one. "Fix #1, rank held 94%" means that fix stays first unless the defaults are badly wrong for
+this tenant. An item at 60% sits among near-equals, so its order says little.
+
+- **In memory.** The trials send no queries. Everything is recomputed from the attack graphs: exactly
+  where reach is exact, and by reweighting the existing samples where it is a Monte Carlo estimate (no
+  new draws, so a small change of calibration moves the estimate smoothly). Scoring the extra links
+  compared (below) can add a few distinct-user counts: 3 on the demo tenant.
+- **Busiest paths** are re-ranked exactly with `--sort risk` (the default). With other sorts the column
+  is left out: user counts and hop counts do not depend on the probabilities.
+- **Weakest links** are an estimate. The exact score counts distinct users, which would take new queries
+  for each calibration. Instead, each link's exact score is rescaled by how much a group-level estimate of
+  it changes in the trial. That estimate treats the reach of near-universal groups (Domain Users) as a
+  floor under every user's. On the demo tenant, rerunning the full analysis under each calibration agrees
+  within about 5 points for both tables (`tests/test_sensitivity.py` checks it within 15). The links
+  compared are the 2 × `--results` with an exact score.
+- Each kind's factor in trial *t* depends only on the kind's name and *t*: runs repeat exactly, and a new
+  kind on the tenant does not reshuffle the others. Detection and session ageing are not varied.
+- `--sensitivity-trials` (default 100, 0 turns it off) and `--sensitivity-spread` (default 0.5, log-odds)
+  set it. Neither changes the settings fingerprint, because neither changes what a run finds.
+
 ## Worked example (demo tenant, sessions treated as fresh)
 
 | Start node | Most likely path | Path prob. | Visible paths | Reach | Users | Risk |
@@ -260,8 +285,9 @@ target's current members are reported separately and are not start nodes.
   only when its start node has no path left, and "new" only when its start node had none before.
 - **Query cost.** The model adds queries: one reliable-relationship search per start node whose shortest
   paths contain an unreliable hop, one distinct-user count per reach level, plus a few per scored link.
-  The demo tenant needs 64 queries instead of the GoodHound model's 26 (8 of them reliable-relationship
-  searches, 2 for stitching in both). On a real tenant the reliable searches can add up to one query per
+  The demo tenant's sample report needs 67 queries instead of the GoodHound model's 26: 8 of them are
+  reliable-relationship searches, 3 score the extra links for Rank Held, and 2 are for stitching (in
+  both). On a real tenant the reliable searches can add up to one query per
   group with a path; the counts add tens to a few hundred.
 
 ## Legacy mode

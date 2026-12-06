@@ -174,6 +174,8 @@ def synthesis_input(result: AnalysisResult, cards: list[Card]) -> str:
                     "users": p.members,
                     "risk": p.risk,
                     "reach_probability": round(p.reach, 3),
+                    # % of plausible calibrations that keep it at this rank or better (None: not computed)
+                    "rank_held_percent": p.rank_held,
                     "most_likely_path": p.path.text,
                 }
                 for p in result.busiest
@@ -184,6 +186,7 @@ def synthesis_input(result: AnalysisResult, cards: list[Card]) -> str:
                     "start_nodes": w.paths,
                     "distinct_users": w.users_exposed,
                     "exposure_removed_points": w.risk_reduction,
+                    "rank_held_percent": w.rank_held,
                 }
                 for w in result.weakest
             ],

@@ -17,6 +17,9 @@ Pipeline:
 6. Exposure for the whole tenant, counting each user once at their best group.
 7. Weakest links: the single relationships whose removal lowers that exposure
    the most, computed with distinct users.
+8. Calibration sensitivity: how often each busiest path and weakest link keeps
+   its rank when every relationship kind's probability is varied (see
+   ``sensitivity``). The trials send no queries.
 
 Stitching (step 2b). Hunter bounds every traversal to 10 hops, so a longer path
 returns nothing at all. A start node without a path is therefore asked a second
@@ -46,6 +49,7 @@ from .backends.base import QueryError, RetryableQueryError
 from .config import DUAL_CONTROL_GATED_EDGES, REMEDIATION_HINTS, Settings
 from .graph import AttackPath, Graph, Hop, Node
 from .risk import AttackGraph, CountUsers, EdgeKey, GEdge, Reach, RiskContext, distinct_exposure
+from .sensitivity import rank_stability, universal_groups
 from .source import CypherGraphSource
 
 log = logging.getLogger(__name__)
@@ -78,6 +82,7 @@ class PathResult:
     exact: bool = True  # reach computed exactly (False: Monte Carlo)
     graph: AttackGraph | None = field(default=None, repr=False, compare=False)
     stitched: bool = False  # every path is longer than the hop limit: joined from two or more queries
+    rank_held: float | None = None  # % of calibration trials that keep it at this rank or better
 
     @property
     def query(self) -> str:
@@ -96,6 +101,7 @@ class WeakLink:
     users_exposed: int  # distinct users in those start nodes
     risk_reduction: float | None = None  # exposure points removed by deleting it (probability model)
     estimate: bool = False
+    rank_held: float | None = None  # % of calibration trials that keep it at this rank or better
 
     @property
     def text(self) -> str:
@@ -150,6 +156,9 @@ class AnalysisResult:
     reliable_searches: int = 0
     reliable_search_failed: list[str] = field(default_factory=list)
     reliable_search_unavailable: bool = False
+    # Calibration sensitivity: trials run (0: not computed) and the log-odds spread used.
+    sensitivity_trials: int = 0
+    sensitivity_spread: float = 0.0
     # Target-object mode: the target and how many enabled users already hold it as members.
     target: Node | None = None
     target_members: int | None = None
@@ -639,6 +648,7 @@ async def analyse(
 
     exposure: float | None = None
     exposure_estimate = False
+    candidates: list[WeakLink] = []
     if probability_model:
         progress("Computing exposure with distinct users")
         exposure, exposure_estimate = await distinct_exposure(
@@ -649,12 +659,27 @@ async def analyse(
             settings.exposure_levels,
         )
         progress("Ranking weakest links by exposure removed")
-        weakest = await probability_weakest_links(rows, results, settings, total_users, exposure, count_users)
+        # The sensitivity check compares the shown links with the next ones too: score twice as many.
+        scored = results * 2 if settings.sensitivity_trials else results
+        candidates = await probability_weakest_links(rows, scored, settings, total_users, exposure, count_users)
+        weakest = candidates[: max(0, results)]
     else:
         weakest = goodhound_weakest_links(rows, results)
 
     ranked = sorted(rows, key=SORT_KEYS.get(sort, SORT_KEYS["risk"]))
     results = max(0, results)
+    trials = settings.sensitivity_trials if probability_model else 0
+    if trials:
+        progress(f"Checking how the rankings hold up under {trials} plausible calibrations")
+        # Users whose best route is a universal group's (Domain Users): all but those in a group that beats it.
+        floor_users = 0
+        universal = universal_groups(rows, total_users)
+        if universal:
+            floor = max(r.reach for r in universal)
+            above = frozenset(r.path.start.objectid for r in rows if r.start_label == "Group" and r.reach > floor)
+            beating = await count_users(above) if above else 0
+            floor_users = max(0, total_users - (beating if beating is not None else sum(members[g] for g in above)))
+        rank_stability(rows, ranked[:results], weakest, candidates, settings, total_users, sort, floor_users)
     return AnalysisResult(
         tenant=tenant,
         generated_at=started,
@@ -682,6 +707,8 @@ async def analyse(
         reliable_searches=source.reliable_searches,
         reliable_search_failed=sorted(set(source.reliable_search_failed) - set(skipped)),
         reliable_search_unavailable=source.reliable_search_unsupported,
+        sensitivity_trials=trials,
+        sensitivity_spread=settings.sensitivity_spread if trials else 0.0,
         target=target,
         target_members=target_members,
     )

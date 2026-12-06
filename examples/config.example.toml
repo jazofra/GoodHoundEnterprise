@@ -37,6 +37,13 @@ all_shortest_paths = true
 reliable_search = true
 reliable_threshold = 0.8
 
+# Rank Held: re-rank the busiest paths and weakest links this many times with every
+# relationship kind's odds multiplied by exp(N(0, spread)) and report how often each
+# item keeps its rank. The trials run in memory (scoring the next few links can add
+# a few distinct-user counts); 0 turns it off.
+sensitivity_trials = 100
+sensitivity_spread = 0.5
+
 # Let intermediate groups reuse another group's path: fewer queries, but their
 # reach can be underestimated.
 reuse_suffixes = false

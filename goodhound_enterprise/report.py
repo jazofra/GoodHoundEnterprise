@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import html
 import json
+import math
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -147,6 +148,15 @@ def _summary(r: AnalysisResult) -> list[tuple[str, str]]:
                 "The backend rejected it: only the shortest paths were searched, so reach may be underestimated",
             )
         )
+    if r.sensitivity_trials:
+        rows.append(
+            (
+                "Calibration sensitivity",
+                f"{r.sensitivity_trials} trials, each relationship kind's odds multiplied by e^N(0, "
+                f"{r.sensitivity_spread:g}) (about x{math.exp(r.sensitivity_spread):.1f} either way). Rank Held = "
+                "share of trials in which an item keeps its rank or a better one",
+            )
+        )
     rows.append(("Queries sent", str(r.queries_sent)))
     if r.resumed_queries:
         rows.append(("Answers reused from the interrupted run", str(r.resumed_queries)))
@@ -171,19 +181,27 @@ def _busy_columns(r: AnalysisResult) -> list[Column]:
             ("Reach Prob.", True, lambda p: _pct(p.reach)),
             ("Risk", True, lambda p: f"{p.risk:.2f}"),
         ]
+        if any(p.rank_held is not None for p in r.busiest):
+            cols.append(("Rank Held", True, lambda p: _held(p.rank_held)))
     else:
         cols += [("Exploit Cost", True, lambda p: str(p.path.cost)), ("Risk Score", True, lambda p: str(p.risk))]
     return cols
 
 
+def _held(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.0f}%"
+
+
 def _weak_columns(r: AnalysisResult) -> list[Column]:
     if _probability_model(r):
-        return [
+        cols: list[Column] = [
             ("Start Nodes", True, lambda w: str(w.paths)),
             ("Users (distinct)", True, lambda w: str(w.users_exposed)),
             ("Exposure Removed", True, lambda w: f"{w.risk_reduction:.2f} pts{'*' if w.estimate else ''}"),
-            ("Suggested Action", False, lambda w: w.hint),
         ]
+        if any(w.rank_held is not None for w in r.weakest):
+            cols.append(("Rank Held", True, lambda w: _held(w.rank_held)))
+        return [*cols, ("Suggested Action", False, lambda w: w.hint)]
     return [
         ("Paths", True, lambda w: str(w.paths)),
         ("% of Paths", True, lambda w: f"{w.percentage}%"),
@@ -310,6 +328,7 @@ def to_json(r: AnalysisResult) -> str:
             "visible_paths": p.paths,
             "reach_exact": p.exact,
             "risk": p.risk,
+            "rank_held": p.rank_held,
             "path": p.path.text,
             "edges": [
                 {
@@ -344,6 +363,9 @@ def to_json(r: AnalysisResult) -> str:
         "reliable_searches": r.reliable_searches,
         "reliable_search_failed": r.reliable_search_failed,
         "reliable_search_unavailable": r.reliable_search_unavailable,
+        "sensitivity": {"trials": r.sensitivity_trials, "spread": r.sensitivity_spread}
+        if r.sensitivity_trials
+        else None,
         "settings_fingerprint": r.settings.fingerprint(),
         "settings": {
             "target_label": r.settings.target_label,
@@ -373,6 +395,7 @@ def to_json(r: AnalysisResult) -> str:
                 "users_exposed": w.users_exposed,
                 "exposure_removed": w.risk_reduction,
                 "estimate": w.estimate,
+                "rank_held": w.rank_held,
                 "hint": w.hint,
                 "query": w.query,
             }

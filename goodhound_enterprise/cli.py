@@ -222,6 +222,16 @@ def _add_run_args(run: argparse.ArgumentParser, *, default_formats: str) -> None
         help="Technique probability (0-1) below which a relationship counts as unreliable (default 0.8)",
     )
     q.add_argument(
+        "--sensitivity-trials",
+        type=_count(0),
+        help="Calibrations tried for the Rank Held column (default 100, 0 = off; they run in memory)",
+    )
+    q.add_argument(
+        "--sensitivity-spread",
+        type=float,
+        help="Spread of each relationship kind's log-odds in those trials (default 0.5, about x1.6 either way)",
+    )
+    q.add_argument(
         "--opengraph",
         action="append",
         metavar="PREFIX[,PREFIX]",
@@ -366,6 +376,8 @@ def _settings(args: argparse.Namespace):
         all_shortest_paths=args.all_shortest_paths,
         reliable_search=args.reliable_search,
         reliable_threshold=args.reliable_threshold,
+        sensitivity_trials=args.sensitivity_trials,
+        sensitivity_spread=args.sensitivity_spread,
     )
 
 
