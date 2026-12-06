@@ -15,17 +15,17 @@
 | Start nodes with a path (total paths) | 9 |
 | History | First run for this tenant: baseline recorded |
 | Start nodes also searched over reliable relationships | 8: their shortest paths use a relationship below 0.8 probability, so longer reliable paths were looked for too |
-| Calibration sensitivity | 100 trials, each relationship kind's odds multiplied by e^N(0, 0.5) (about x1.6 either way). Rank Held = share of trials in which an item keeps its rank or a better one |
+| Calibration sensitivity | 100 trials, the odds of each relationship kind, of not being detected and of an aged session still working multiplied by e^N(0, 0.5) (about x1.6 either way). Rank Held = share of trials in which an item keeps its rank or a better one |
 | Queries sent | 68 |
 
 ## Busiest paths
 | # | Starting Node | Users | % of Users | Hops | Paths | Path Prob. | Reach Prob. | Risk | Rank Held | Path |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | DOMAIN USERS@CONTOSO.LOCAL | 386 | 100.0% | 2 | 1 | 20.8% | 20.8% | 20.75 | 97% | DOMAIN USERS@CONTOSO.LOCAL - CanRDP -> APP01.CONTOSO.LOCAL - HasSession -> ADM.KLEE@CONTOSO.LOCAL |
-| 2 | FINANCE@CONTOSO.LOCAL | 38 | 9.8% | 1 | 1 | 85.5% | 85.5% | 8.42 | 72% | FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL |
-| 3 | IT SUPPORT@CONTOSO.LOCAL | 40 | 10.4% | 3 | 2 | 46.7% | 71.6% | 7.42 | 84% | IT SUPPORT@CONTOSO.LOCAL - MemberOf -> WORKSTATION ADMINS@CONTOSO.LOCAL - AdminTo -> WS-ADMIN01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL |
-| 4 | DEVELOPERS@CONTOSO.LOCAL | 68 | 17.6% | 3 | 1 | 39.9% | 39.9% | 7.03 | 97% | DEVELOPERS@CONTOSO.LOCAL - GenericWrite -> SQL ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL |
-| 5 | HELPDESK@CONTOSO.LOCAL | 29 | 7.5% | 4 | 2 | 46.7% | 71.6% | 5.38 | 91% | HELPDESK@CONTOSO.LOCAL - MemberOf -> IT SUPPORT@CONTOSO.LOCAL - MemberOf -> WORKSTATION ADMINS@CONTOSO.LOCAL - AdminTo -> WS-ADMIN01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL |
+| 2 | FINANCE@CONTOSO.LOCAL | 38 | 9.8% | 1 | 1 | 85.5% | 85.5% | 8.42 | 77% | FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL |
+| 3 | IT SUPPORT@CONTOSO.LOCAL | 40 | 10.4% | 3 | 2 | 46.7% | 71.6% | 7.42 | 83% | IT SUPPORT@CONTOSO.LOCAL - MemberOf -> WORKSTATION ADMINS@CONTOSO.LOCAL - AdminTo -> WS-ADMIN01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL |
+| 4 | DEVELOPERS@CONTOSO.LOCAL | 68 | 17.6% | 3 | 1 | 39.9% | 39.9% | 7.03 | 99% | DEVELOPERS@CONTOSO.LOCAL - GenericWrite -> SQL ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL |
+| 5 | HELPDESK@CONTOSO.LOCAL | 29 | 7.5% | 4 | 2 | 46.7% | 71.6% | 5.38 | 98% | HELPDESK@CONTOSO.LOCAL - MemberOf -> IT SUPPORT@CONTOSO.LOCAL - MemberOf -> WORKSTATION ADMINS@CONTOSO.LOCAL - AdminTo -> WS-ADMIN01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL |
 
 _Risk = reach probability x users in the starting node / all enabled non-Tier Zero users x 100: the expected % of users whose compromise reaches Tier Zero through it. Reach = chance that at least one visible path works; each hop's probability combines technique success, session freshness and a 5% chance per attacker action of being caught. Path shown = the most likely one. See docs/RISK_MODEL.md._
 
@@ -40,11 +40,11 @@ _Risk = reach probability x users in the starting node / all enabled non-Tier Ze
 ## The weakest links
 | # | Weakest Link | Start Nodes | Users (distinct) | Exposure Removed | Rank Held | Suggested Action |
 |---|---|---|---|---|---|---|
-| 1 | APP01.CONTOSO.LOCAL - HasSession -> ADM.KLEE@CONTOSO.LOCAL | 1 | 386 | 12.85 pts | 91% | Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions). |
+| 1 | APP01.CONTOSO.LOCAL - HasSession -> ADM.KLEE@CONTOSO.LOCAL | 1 | 386 | 12.85 pts | 92% | Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions). |
 | 2 | DOMAIN USERS@CONTOSO.LOCAL - CanRDP -> APP01.CONTOSO.LOCAL | 1 | 386 | 12.85 pts | 96% | Restrict Remote Desktop Users / RDP logon rights. |
 | 3 | FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL | 1 | 38 | 6.37 pts | 62% | Fix the vulnerable certificate template (ESC1). |
-| 4 | SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL | 6 | 109 | 6.03 pts | 99% | Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions). |
-| 5 | SQL ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL | 3 | 69 | 3.45 pts | 68% | Remove local admin rights; use LAPS and least privilege. |
+| 4 | SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL | 6 | 109 | 6.03 pts | 100% | Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions). |
+| 5 | SQL ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL | 3 | 69 | 3.45 pts | 67% | Remove local admin rights; use LAPS and least privilege. |
 
 _Exposure removed = how far probability-weighted exposure drops if only this relationship is removed, counting each user once at their best remaining path. Users = distinct users whose risk depends on it. * = estimate._
 

@@ -7,8 +7,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from goodhound_enterprise.config import Settings, load_settings
-from goodhound_enterprise.graph import Node
-from goodhound_enterprise.risk import AttackGraph, GEdge, distinct_exposure
+from goodhound_enterprise.graph import Edge, Node
+from goodhound_enterprise.risk import AttackGraph, GEdge, RiskContext, distinct_exposure
 
 
 def node(oid: str) -> Node:
@@ -135,6 +135,28 @@ def test_edge_probability_model():
     targeted = Settings(targeted_probability={"GenericAll->Domain": 0.5})
     assert targeted.probability("GenericAll", "Domain") == pytest.approx(0.5 * 0.95)
     assert targeted.probability("GenericAll", "User") == pytest.approx(0.9 * 0.95)
+
+
+def test_an_edge_is_its_technique_and_gates_that_multiply_to_its_probability():
+    """Detection and session ageing are events of their own (varied apart by the sensitivity check),
+    but the product is exactly the relationship's probability, so reach does not change."""
+    now = datetime(2026, 11, 6, tzinfo=UTC)
+    week_ago = (now - timedelta(days=7)).isoformat()
+    target = Node("2", "T", "T", "User", ("User",), False, {})
+    controlled = {"cg": {"kinds": ["HasSession"], "probability": 0.8}}
+    for settings in (Settings(), Settings(per_action_detection=0), Settings(shared_controls=controlled)):
+        ctx = RiskContext(settings, now)
+        for kind, seen in (("HasSession", week_ago), ("HasSession", None), ("AdminTo", week_ago), ("MemberOf", None)):
+            e = ctx.gedge("1", Edge("a", "b", kind, seen), target)
+            assert e.p_eff == pytest.approx(settings.probability(kind, "User", seen, now))
+            families = [g.partition(":")[0] for g, _ in e.gates]
+            assert ("session_ageing" in families) == (kind == "HasSession" and seen is not None)
+            assert ("per_action_detection" in families) == (kind != "MemberOf" and settings.per_action_detection > 0)
+            assert e.p == pytest.approx(
+                0.6 / 0.8
+                if settings.shared_controls and kind == "HasSession"
+                else settings.base_probability(kind, "User")
+            )
 
 
 def test_probability_settings_are_validated_and_loadable(tmp_path):

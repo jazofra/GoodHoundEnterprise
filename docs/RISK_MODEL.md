@@ -127,9 +127,14 @@ not found), but each step is the best single move from where the previous ones l
 
 **7. Rank held (calibration sensitivity).** The probabilities are calibration defaults, so a ranking is
 only as good as its robustness to them. Each run re-ranks the busiest paths and the weakest links under
-100 plausible calibrations. In each trial, every relationship kind's odds (and every approval gate's) are
+100 plausible calibrations. In each trial, every relationship kind's odds (and every gate family's) are
 multiplied by their own random factor e^N(0, 0.5), which is typically ×1.6 either way: a 0.6 becomes
-anything from about 0.48 to 0.71. **Rank Held** is the share of trials in which an item keeps its rank or a
+anything from about 0.48 to 0.71. Not being detected and an aged session still working are varied the
+same way, as families of their own (`per_action_detection`, `session_ageing`): a stronger SOC favours
+paths with fewer attacker actions, faster-ageing sessions favour paths without old sessions. To make that
+possible each relationship is several independent events (its technique, not being detected, and for an
+aged session its freshness) whose product is its probability, so reach is unchanged. A family's spread
+comes from `[probability_spread]` when set (`calibrate` writes it), else `--sensitivity-spread`. **Rank Held** is the share of trials in which an item keeps its rank or a
 better one. "Fix #1, rank held 94%" means that fix stays first unless the defaults are badly wrong for
 this tenant. An item at 60% sits among near-equals, so its order says little.
 
@@ -142,11 +147,12 @@ this tenant. An item at 60% sits among near-equals, so its order says little.
 - **Weakest links** are an estimate. The exact score counts distinct users, which would take new queries
   for each calibration. Instead, each link's exact score is rescaled by how much a group-level estimate of
   it changes in the trial. That estimate treats the reach of near-universal groups (Domain Users) as a
-  floor under every user's. On the demo tenant, rerunning the full analysis under each calibration agrees
-  within about 5 points for both tables (`tests/test_sensitivity.py` checks it within 15). The links
+  floor under every user's. On the demo tenant, rerunning the full analysis under each calibration (with
+  the same technique and detection odds) gives the same Rank Held for both tables
+  (`tests/test_sensitivity.py` checks it within 5 points). The links
   compared are the 2 × `--results` with an exact score.
-- Each kind's factor in trial *t* depends only on the kind's name and *t*: runs repeat exactly, and a new
-  kind on the tenant does not reshuffle the others. Detection and session ageing are not varied.
+- Each family's factor in trial *t* depends only on its name and *t*: runs repeat exactly, and a new
+  kind on the tenant does not reshuffle the others.
 - `--sensitivity-trials` (default 100, 0 turns it off) and `--sensitivity-spread` (default 0.5, log-odds)
   set it. Neither changes the settings fingerprint, because neither changes what a run finds.
 
@@ -221,9 +227,14 @@ and writes the result as a TOML file to layer on top of your configuration
 - **Checks.** Unknown kinds (typos), structural kinds and OpenGraph kinds whose extension is not enabled
   are refused. If a calibrated value conflicts with the configuration, for example a probability above
   its shared control's, the command fails rather than writing a file the next run would reject.
+- **The spread.** The posterior's uncertainty is also written to `[probability_spread]`, as the
+  standard deviation of its log-odds: ψ1(a) + ψ1(b) (trigamma) for Beta(a, b). HasSession above,
+  Beta(12, 14), gets 0.40, against the default 0.5. Rank Held then varies a technique tried many times
+  less than one nobody tested, and a value resting on three attempts more. Targeted values get no spread
+  of their own: the trials vary relationship kinds. `[probability_spread]` can also be written by hand.
 - A calibrated configuration changes the settings fingerprint, so the next run starts a new trend
-  baseline. Rank Held still varies the calibrated values: a value from many attempts is better known
-  than the default spread assumes, so treat Rank Held as conservative after calibrating.
+  baseline. The spreads alone do not: they change what the report says about the ranking, not the
+  ranking.
 
 ## Paths longer than 10 hops (stitching)
 

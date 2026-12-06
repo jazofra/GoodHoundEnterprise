@@ -38,9 +38,10 @@ reliable_search = true
 reliable_threshold = 0.8
 
 # Rank Held: re-rank the busiest paths and weakest links this many times with every
-# relationship kind's odds multiplied by exp(N(0, spread)) and report how often each
-# item keeps its rank. The trials run in memory (scoring the next few links can add
-# a few distinct-user counts); 0 turns it off.
+# relationship kind's odds (and those of not being detected and of an aged session
+# still working) multiplied by exp(N(0, spread)) and report how often each item keeps
+# its rank. The trials run in memory (scoring the next few links can add a few
+# distinct-user counts); 0 turns it off.
 sensitivity_trials = 100
 sensitivity_spread = 0.5
 
@@ -99,6 +100,12 @@ CanRDP = 0.4        # non-admin RDP still needs local privilege escalation
 # Probability overrides that depend on the target node kind ("Edge->TargetKind").
 [targeted_edge_probability]
 # "GenericAll->Domain" = 0.8
+
+# Spread per kind for those trials (log-odds), instead of sensitivity_spread. Keys are
+# relationship kinds, per_action_detection or session_ageing. `calibrate` writes them
+# from how much the pentest results leave uncertain.
+[probability_spread]
+# HasSession = 0.4
 
 # Correlated defences: one tenant-wide control decides every relationship of these
 # kinds at once, so alternative routes through it are not independent. probability

@@ -11,6 +11,12 @@ Beta(w·p0 + s, w·(1 − p0) + n − s), and the new probability is its mean, (
 handful of attempts moves the value a little; many attempts let the data dominate. The 90% credible
 interval (exact Beta quantiles) says how much is still unknown.
 
+**The spread.** The same uncertainty, as a standard deviation of the log-odds, is written to
+``[probability_spread]`` for the Rank Held trials: for Beta(a, b) the log-odds have variance
+ψ1(a) + ψ1(b) (trigamma). A technique tried many times then varies less in those trials than one
+nobody has tested. Targeted values ("GenericAll->Domain") get no spread of their own: the trials vary
+relationship kinds.
+
 **The CSV.** Columns ``kind,attempts,successes`` and optionally ``target_kind`` (for a probability
 that depends on the target, such as ``GenericAll`` on a ``Domain``). Repeated rows add up. Count an
 attempt the SOC detected and stopped as an attempt of the pseudo-kind ``per_action_detection``
@@ -27,13 +33,15 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config import OPENGRAPH_EDGE_PROBABILITY, Settings
+from .config import DETECTION_FAMILY, OPENGRAPH_EDGE_PROBABILITY, Settings
 
-DETECTION = "per_action_detection"
+DETECTION = DETECTION_FAMILY
 #: Credible interval reported next to every estimate.
 INTERVAL = 0.90
 #: Keep the prior proper when the current value is 0 or 1.
 _EDGE = 1e-3
+#: The largest log-odds spread a configuration accepts.
+MAX_SPREAD = 3.0
 
 
 @dataclass(frozen=True)
@@ -54,6 +62,7 @@ class Estimate:
     value: float  # posterior mean
     low: float
     high: float
+    spread: float = 0.0  # posterior standard deviation of the log-odds (capped at MAX_SPREAD)
 
     @property
     def key(self) -> str:
@@ -65,6 +74,11 @@ class Estimate:
         if self.kind == DETECTION:
             return None
         return "targeted_edge_probability" if self.target_kind else "edge_probability"
+
+    @property
+    def spread_key(self) -> str | None:
+        """The [probability_spread] key this estimate sets (None: targeted values have none)."""
+        return None if self.target_kind else self.kind
 
     @property
     def observed(self) -> float:
@@ -158,6 +172,7 @@ def estimate(obs: Observation, prior: float, prior_weight: float) -> Estimate:
         a / (a + b),
         beta_quantile(tail, a, b),
         beta_quantile(1.0 - tail, a, b),
+        min(MAX_SPREAD, math.sqrt(trigamma(a) + trigamma(b))),
     )
 
 
@@ -173,8 +188,11 @@ def apply(settings: Settings, estimates: Sequence[Estimate]) -> Settings:
     edge = dict(settings.edge_probability)
     targeted = dict(settings.targeted_probability)
     detection = settings.per_action_detection
+    spreads = dict(settings.probability_spread)
     for e in estimates:
         value = round(e.value, 3)
+        if e.spread_key:
+            spreads[e.spread_key] = round(e.spread, 3)
         if e.table is None:
             detection = value
         elif e.table == "targeted_edge_probability":
@@ -183,7 +201,11 @@ def apply(settings: Settings, estimates: Sequence[Estimate]) -> Settings:
             edge[e.key] = value
     try:
         return dataclasses.replace(
-            settings, edge_probability=edge, targeted_probability=targeted, per_action_detection=detection
+            settings,
+            edge_probability=edge,
+            targeted_probability=targeted,
+            per_action_detection=detection,
+            probability_spread=spreads,
         )
     except ValueError as exc:
         raise ValueError(f"The calibrated values do not fit the rest of the configuration: {exc}") from None
@@ -215,11 +237,20 @@ def to_toml(estimates: Sequence[Estimate], source: str, prior_weight: float) -> 
         if rows:
             lines += ["", f"[{table}]"]
             lines += [line(e, e.key if table == "edge_probability" else json.dumps(e.key)) for e in rows]
+    spread = [e for e in estimates if e.spread_key]
+    if spread:
+        lines += [
+            "",
+            "# How much each value still varies in the Rank Held trials (log-odds standard deviation of",
+            "# the posterior). Values not listed use sensitivity_spread.",
+            "[probability_spread]",
+        ]
+        lines += [f"{e.spread_key} = {round(e.spread, 3)}" for e in spread]
     return "\n".join(lines) + "\n"
 
 
 def summary(estimates: Sequence[Estimate], prior_weight: float) -> list[list[str]]:
-    rows = [["Setting", "Attempts", "Successes", "Observed", "Was", "Now", f"{INTERVAL:.0%} interval"]]
+    rows = [["Setting", "Attempts", "Successes", "Observed", "Was", "Now", f"{INTERVAL:.0%} interval", "Spread"]]
     for e in estimates:
         rows.append(
             [
@@ -230,12 +261,24 @@ def summary(estimates: Sequence[Estimate], prior_weight: float) -> list[list[str
                 f"{e.prior:g}",
                 f"{e.value:.3f}",
                 f"{e.low:.2f}-{e.high:.2f}",
+                f"{e.spread:.2f}" if e.spread_key else "-",
             ]
         )
     return rows
 
 
 # --------------------------------------------------------------------------- Beta quantiles
+
+
+def trigamma(x: float) -> float:
+    """ψ1(x), the second derivative of log Γ, for x > 0 (recurrence, then the asymptotic series)."""
+    acc = 0.0
+    while x < 6.0:
+        acc += 1.0 / (x * x)
+        x += 1.0
+    inv = 1.0 / x
+    inv2 = inv * inv
+    return acc + inv + inv2 / 2 + inv * inv2 * (1 / 6 - inv2 * (1 / 30 - inv2 * (1 / 42 - inv2 / 30)))
 
 
 def betainc(a: float, b: float, x: float) -> float:

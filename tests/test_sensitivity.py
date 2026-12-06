@@ -61,18 +61,17 @@ async def test_turned_off_or_not_applicable():
 
 
 async def test_agrees_with_rerunning_the_analysis_under_each_calibration():
-    """Brute force: rerun the whole analysis (exact distinct-user scoring) with every kind's odds shifted.
-
-    The check shifts the modelled probability (after detection); the rerun shifts the technique
-    probability (before it), so small differences are expected.
-    """
+    """Brute force: rerun the whole analysis (exact distinct-user scoring) with every kind's odds shifted,
+    and the odds of not being detected too (detection is a family of its own)."""
     trials = 30
     result = await run(sensitivity_trials=trials)
     families = sorted({f for r in result.all_paths for f in r.graph.event_families})
+    assert "per_action_detection" in families
     busy_held, link_held = [0] * 5, [0] * 5
     for shift in trial_shifts(families, trials, 0.5):
         probs = {k: shift_odds(p, shift.get(k, 0.0)) for k, p in Settings().edge_probability.items()}
-        rerun = await run(results=12, edge_probability=probs, sensitivity_trials=0)
+        detection = 1 - shift_odds(0.95, shift["per_action_detection"])
+        rerun = await run(results=12, edge_probability=probs, per_action_detection=detection, sensitivity_trials=0)
         risk = {r.path.start.objectid: r.risk for r in rerun.all_paths}
         for rank, row in enumerate(result.busiest, 1):
             busy_held[rank - 1] += sum(v > risk[row.path.start.objectid] for v in risk.values()) < rank
@@ -82,7 +81,9 @@ async def test_agrees_with_rerunning_the_analysis_under_each_calibration():
             link_held[rank - 1] += sum(v > mine for k, v in removed.items() if k != link.text) < rank
     estimate_busy, estimate_links = held(result)
     for estimated, brute in ((estimate_busy, busy_held), (estimate_links, link_held)):
-        assert max(abs(e - 100 * b / trials) for e, b in zip(estimated, brute, strict=True)) <= 15
+        # Exact on the demo today (the trials vary the same probabilities the reruns do); a little room
+        # for the link estimate, which rescales a group-level score.
+        assert max(abs(e - 100 * b / trials) for e, b in zip(estimated, brute, strict=True)) <= 5
 
 
 def test_trial_shifts_are_stable_per_kind():
@@ -129,7 +130,7 @@ async def test_report_and_settings(tmp_path):
     md = report.to_markdown(result)
     assert "| Rank Held |" in md and "Calibration sensitivity" in md and "e^N(0, 0.5)" in md
     doc = json.loads(report.to_json(result))
-    assert doc["sensitivity"] == {"trials": 100, "spread": 0.5}
+    assert doc["sensitivity"] == {"trials": 100, "spread": 0.5, "spread_per_kind": {}}
     assert doc["busiest_paths"][0]["rank_held"] == result.busiest[0].rank_held
     assert doc["weakest_links"][0]["rank_held"] == result.weakest[0].rank_held
     # Report-only settings: changing them keeps runs comparable.
@@ -144,3 +145,49 @@ async def test_report_and_settings(tmp_path):
     assert settings.sensitivity_trials == 0 and settings.sensitivity_spread == 1.0
     with pytest.raises(SystemExit):
         cli.build_parser().parse_args(["run", "--backend", "demo", "--sensitivity-trials", "-1"])
+
+
+def test_spread_per_family():
+    plain = trial_shifts(["AdminTo", "HasSession"], 20, 0.5)
+    own = trial_shifts(["AdminTo", "HasSession"], 20, 0.5, {"HasSession": 0.25, "AdminTo": 0.0})
+    assert [t["HasSession"] for t in own] == pytest.approx([t["HasSession"] / 2 for t in plain])
+    assert all(t["AdminTo"] == 0.0 for t in own)
+
+
+async def test_detection_and_session_ageing_are_varied_on_their_own():
+    # Sessions age with the default half-life: each aged session is an event of its own family.
+    result = await run(session_half_life_days=14, sensitivity_trials=0)
+    families = {f for r in result.all_paths for f in r.graph.event_families}
+    assert {"per_action_detection", "session_ageing"} <= families
+    # Only detection varies: paths with different numbers of attacker actions trade places sometimes.
+    only_detection = await run(sensitivity_spread=0.0, probability_spread={"per_action_detection": 1.5})
+    busiest, weakest = held(only_detection)
+    assert min(busiest + weakest) < 100
+    nothing = await run(sensitivity_spread=0.0, probability_spread={"per_action_detection": 0.0})
+    assert held(nothing) == ([100.0] * 5, [100.0] * 5)
+    aged = await run(session_half_life_days=14, sensitivity_spread=0.0, probability_spread={"session_ageing": 2.0})
+    assert min(sum(held(aged), [])) < 100
+
+
+async def test_calibrated_spreads_are_used(tmp_path):
+    # A kind tested many times (small spread) moves less than the default: ranks hold more often.
+    wide = await run(sensitivity_spread=1.0)
+    narrow = await run(
+        sensitivity_spread=1.0,
+        probability_spread={k: 0.1 for k in ("CanRDP", "HasSession", "AdminTo", "ADCSESC1", "GenericWrite")},
+    )
+    assert sum(sum(held(narrow), [])) > sum(sum(held(wide), []))
+    summary = dict(report._summary(narrow))["Calibration sensitivity"]
+    assert "spread per kind: ADCSESC1 0.1, AdminTo 0.1" in summary
+    assert json.loads(report.to_json(narrow))["sensitivity"]["spread_per_kind"]["HasSession"] == 0.1
+    # Report-only: comparable runs. Checked like the other tables.
+    assert Settings().fingerprint() == Settings(probability_spread={"HasSession": 0.2}).fingerprint()
+    for bad, message in (
+        ({"HasSession": 4}, "between 0 and 3"),
+        ({"MemberOf": 0.2}, "structural"),
+        ({"HasSesion": 0.2}, "not a relationship kind"),
+        ({"HasSession": "x"}, "must be a number"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            Settings(probability_spread=bad)
+    assert Settings(probability_spread={"session_ageing": 0.3, "cyberark-approval": 0.2}).spread("AdminTo") == 0.5

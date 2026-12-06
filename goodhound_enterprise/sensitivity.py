@@ -5,10 +5,14 @@ busiest paths and the weakest links under many plausible calibrations, and gives
 share of trials in which it keeps its rank or a better one: its **rank held**. "This fix stays in the
 top 1 in 94% of plausible calibrations" is a stronger statement than "this fix is #1".
 
-A trial multiplies the odds of every relationship kind, and of every approval-gate family, by its own
-random factor ``exp(N(0, spread))``. With the default spread of 0.5, a 0.6 probability typically moves
-between 0.48 and 0.71. Each kind's factor for trial t is seeded by the kind's name and t, so adding a
-kind to the tenant does not reshuffle the others. Detection and session ageing are not varied.
+A trial multiplies the odds of every relationship kind, and of every gate family, by its own random
+factor ``exp(N(0, spread))``. With the default spread of 0.5, a 0.6 probability typically moves between
+0.48 and 0.71. Not being detected (``per_action_detection``) and a session still being usable
+(``session_ageing``) are families of their own, so a stronger or weaker SOC, or sessions that go stale
+faster or slower, are tried too. A family's spread comes from ``[probability_spread]`` when set there
+(``calibrate`` writes it from the pentest evidence: a technique tried many times varies less), else from
+``sensitivity_spread``. Each family's draw for trial t is seeded by its name and t, so adding a kind to
+the tenant does not reshuffle the others.
 
 Everything is recomputed from the attack graphs in memory, with no queries:
 
@@ -41,10 +45,17 @@ if TYPE_CHECKING:
 Shift = Mapping[str, float]
 
 
-def trial_shifts(families: Sequence[str], trials: int, spread: float) -> list[dict[str, float]]:
-    """One log-odds shift per family and trial, independent of which other families exist."""
+def trial_shifts(
+    families: Sequence[str], trials: int, spread: float, spreads: Mapping[str, float] | None = None
+) -> list[dict[str, float]]:
+    """One log-odds shift per family and trial, independent of which other families exist.
+
+    ``spreads`` overrides ``spread`` per family; a family's draws only scale with its spread.
+    """
+    spreads = spreads or {}
     return [
-        {f: random.Random(zlib.crc32(f"{f}\0{t}".encode())).gauss(0.0, spread) for f in families} for t in range(trials)
+        {f: random.Random(zlib.crc32(f"{f}\0{t}".encode())).gauss(0.0, spreads.get(f, spread)) for f in families}
+        for t in range(trials)
     ]
 
 
@@ -113,7 +124,7 @@ def rank_stability(
     if trials <= 0 or total_users <= 0:
         return
     families = sorted({f for r in rows if r.graph is not None for f in r.graph.event_families})
-    shifts = trial_shifts(families, trials, settings.sensitivity_spread)
+    shifts = trial_shifts(families, trials, settings.sensitivity_spread, settings.probability_spread)
 
     if sort == "risk" and busiest:
         # risk <= 100 x members / users at reach 1: rows below an item's risk cannot overtake it.

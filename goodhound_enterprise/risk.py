@@ -33,7 +33,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
-from .config import DUAL_CONTROL_GATED_EDGES, Settings
+from .config import AGEING_FAMILY, DETECTION_FAMILY, DUAL_CONTROL_GATED_EDGES, Settings
 from .graph import AttackPath, Edge, Graph, Hop, Node
 
 EdgeKey = tuple[str, str, str]  # (source objectid, kind, target objectid)
@@ -108,6 +108,8 @@ class AttackGraph:
         self._samples: list[int] | None = None
         self._hits: dict[int, int] = {}
         self._sample_groups: list[tuple[dict[str, int], int]] | None = None
+        self._weight_cache: tuple[Mapping[str, float], int, list[float], float] | None = None
+        self._effects: dict[tuple[int, int, int], tuple[float, dict[EdgeKey, float]]] = {}
         #: Edge indices of each relationship (one, unless the same key was passed twice).
         self._by_key: dict[EdgeKey, int] = {}
         for i, e in enumerate(self.edges):
@@ -275,12 +277,23 @@ class AttackGraph:
             return _union_probability(events, probs)
         samples = settings.monte_carlo_samples
         hits = self._sample_hits(excluded, samples)
-        num = den = 0.0
-        for counts, members in self._groups(samples):
-            w = math.exp(sum(shift.get(f, 0.0) * n for f, n in counts.items()))
-            num += w * (hits & members).bit_count()
-            den += w * members.bit_count()
+        weights, den = self._weights(samples, shift)
+        num = sum(
+            w * (hits & members).bit_count() for w, (_, members) in zip(weights, self._groups(samples), strict=True)
+        )
         return num / den if den else 0.0
+
+    def _weights(self, samples: int, shift: Mapping[str, float]) -> tuple[list[float], float]:
+        """Importance weight of each sample group for one trial, and their total. They do not depend on
+        which relationships are removed, so they are kept for the last trial seen (the same mapping)."""
+        cached = self._weight_cache
+        if cached is not None and cached[0] is shift and cached[1] == samples:
+            return cached[2], cached[3]
+        groups = self._groups(samples)
+        weights = [math.exp(sum(shift.get(f, 0.0) * n for f, n in counts.items())) for counts, _ in groups]
+        den = sum(w * members.bit_count() for w, (_, members) in zip(weights, groups, strict=True))
+        self._weight_cache = (shift, samples, weights, den)
+        return weights, den
 
     def removal_effects(
         self, settings: Settings, exclude: Iterable[EdgeKey] = ()
@@ -298,6 +311,14 @@ class AttackGraph:
             self._enumerate(settings.exact_path_limit)
         assert self._paths is not None
         excluded = self._excluded_mask(exclude)
+        memo = (excluded, settings.exact_path_limit, settings.monte_carlo_samples)
+        if memo not in self._effects:  # the remediation plan asks again for graphs a fix does not touch
+            self._effects[memo] = self._removal_effects(settings, excluded)
+        now, effects = self._effects[memo]
+        return now, dict(effects)
+
+    def _removal_effects(self, settings: Settings, excluded: int) -> tuple[float, dict[EdgeKey, float]]:
+        assert self._paths is not None
         candidates = {key: mask for key, mask in self._by_key.items() if not mask & excluded}
         effects: dict[EdgeKey, float] = {}
         if not self._paths_overflow:
@@ -439,7 +460,27 @@ def shift_odds(p: float, shift: float) -> float:
 
 
 def _union_probability(paths: list[int], probs: list[float]) -> float:
-    """P(at least one path has all its edges present), exact, by inclusion-exclusion."""
+    """P(at least one path has all its edges present), exact, by inclusion-exclusion.
+
+    Events that belong to exactly the same paths always enter a term together, so they are merged
+    first: a relationship and its own gates (detection, session ageing), or the edges of a stretch
+    every path shares. That leaves far fewer factors per term.
+    """
+    if not paths:
+        return 0.0
+    merged: dict[int, float] = {}
+    every = 0
+    for m in paths:
+        every |= m
+    for j in _bits(every):
+        signature = 0
+        for i, m in enumerate(paths):
+            if m >> j & 1:
+                signature |= 1 << i
+        merged[signature] = merged.get(signature, 1.0) * probs[j]
+    signatures = list(merged)
+    probs = [merged[sig] for sig in signatures]
+    paths = [sum(1 << k for k, sig in enumerate(signatures) if sig >> i & 1) for i in range(len(paths))]
     total = 0.0
 
     def rec(start: int, mask: int, prob: float, size: int) -> None:
@@ -508,22 +549,33 @@ class RiskContext:
         return f"cyberark-approval:{safe}@{instance}", self.settings.dual_control_probability
 
     def gedge(self, source_objectid: str, edge: Edge, target: Node) -> GEdge:
-        """One relationship as an attack-graph edge: its own probability and the shared gates it needs.
+        """One relationship as an attack-graph edge: its own probability and the gates it also needs.
 
-        A shared control takes its probability ``q`` out of the edge's (``p / q`` is left), so every
-        single edge keeps its probability; only routes that share the control become correlated.
+        The edge's own event is the technique. Not being detected and, for a session seen some time
+        ago, the session still being usable are gates of their own (one per relationship, so still
+        independent), which lets the sensitivity check vary them apart from the technique. A shared
+        control takes its probability ``q`` out of the technique's (``p / q`` is left), so every single
+        edge keeps its probability; only routes that share the control become correlated. The product
+        of all of them is ``Settings.probability``.
         """
-        p = self.edge_probability(edge, target)
+        settings = self.settings
+        p = settings.base_probability(edge.kind, target.kind)
         gates: list[tuple[str, float]] = []
         approval = self.approval_gate(edge, target)
         if approval is not None:
             gates.append(approval)
-        control = self.settings.shared_control(edge.kind)
+        control = settings.shared_control(edge.kind)
         if control is not None:
             name, q = control
             p = min(1.0, p / q)
             gates.append((f"shared-control-{name}", q))
-        cost = self.settings.cost(edge.kind, target.kind)
+        here = f"{source_objectid}|{edge.kind}|{target.objectid}"
+        decay = settings.session_decay(edge.kind, edge.last_seen, self.now)
+        if decay < 1.0:
+            gates.append((f"{AGEING_FAMILY}:{here}", decay))
+        if settings.detects(edge.kind):
+            gates.append((f"{DETECTION_FAMILY}:{here}", 1.0 - settings.per_action_detection))
+        cost = settings.cost(edge.kind, target.kind)
         return GEdge(source_objectid, target.objectid, edge.kind, p, cost, edge.last_seen, tuple(gates))
 
     def edges(self, graph: Graph) -> tuple[dict[str, Node], list[GEdge]]:

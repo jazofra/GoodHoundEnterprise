@@ -163,12 +163,19 @@ def _summary(r: AnalysisResult) -> list[tuple[str, str]]:
             )
         )
     if r.sensitivity_trials:
+        spreads = r.settings.probability_spread
+        own = (
+            f"; spread per kind: {', '.join(f'{k} {float(v):g}' for k, v in sorted(spreads.items()))}"
+            if spreads
+            else ""
+        )
         rows.append(
             (
                 "Calibration sensitivity",
-                f"{r.sensitivity_trials} trials, each relationship kind's odds multiplied by e^N(0, "
-                f"{r.sensitivity_spread:g}) (about x{math.exp(r.sensitivity_spread):.1f} either way). Rank Held = "
-                "share of trials in which an item keeps its rank or a better one",
+                f"{r.sensitivity_trials} trials, the odds of each relationship kind, of not being detected and of "
+                f"an aged session still working multiplied by e^N(0, {r.sensitivity_spread:g}) (about "
+                f"x{math.exp(r.sensitivity_spread):.1f} either way){own}. Rank Held = share of trials in which an "
+                "item keeps its rank or a better one",
             )
         )
     rows.append(("Queries sent", str(r.queries_sent)))
@@ -414,7 +421,11 @@ def to_json(r: AnalysisResult) -> str:
         "reliable_searches": r.reliable_searches,
         "reliable_search_failed": r.reliable_search_failed,
         "reliable_search_unavailable": r.reliable_search_unavailable,
-        "sensitivity": {"trials": r.sensitivity_trials, "spread": r.sensitivity_spread}
+        "sensitivity": {
+            "trials": r.sensitivity_trials,
+            "spread": r.sensitivity_spread,
+            "spread_per_kind": dict(sorted(r.settings.probability_spread.items())),
+        }
         if r.sensitivity_trials
         else None,
         "settings_fingerprint": r.settings.fingerprint(),

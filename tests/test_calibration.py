@@ -1,12 +1,21 @@
 """Calibrating the probabilities against pentest or red-team results."""
 
+import math
 import random
 import tomllib
 
 import pytest
 
 from goodhound_enterprise import calibration, cli
-from goodhound_enterprise.calibration import Observation, beta_quantile, betainc, calibrate, estimate, read_results
+from goodhound_enterprise.calibration import (
+    Observation,
+    beta_quantile,
+    betainc,
+    calibrate,
+    estimate,
+    read_results,
+    trigamma,
+)
 from goodhound_enterprise.config import Settings, load_settings
 
 RESULTS = """kind,attempts,successes,target_kind
@@ -35,6 +44,21 @@ def test_beta_functions():
     rng = random.Random(3)
     draws = sorted(rng.betavariate(6.4, 7.6) for _ in range(100_000))
     assert beta_quantile(0.95, 6.4, 7.6) == pytest.approx(draws[95_000], abs=0.005)
+
+
+def test_trigamma_and_the_log_odds_spread():
+    assert trigamma(1.0) == pytest.approx(math.pi**2 / 6, abs=1e-9)
+    assert trigamma(0.5) == pytest.approx(math.pi**2 / 2, abs=1e-9)
+    assert trigamma(3.0) == pytest.approx(math.pi**2 / 6 - 1 - 1 / 4, abs=1e-9)  # psi1(n) = pi^2/6 - sum 1/k^2
+    rng = random.Random(5)
+    logits = [math.log(x / (1 - x)) for x in (rng.betavariate(12, 14) for _ in range(100_000))]
+    mean = sum(logits) / len(logits)
+    sd = math.sqrt(sum((v - mean) ** 2 for v in logits) / len(logits))
+    e = estimate(Observation("HasSession", 16, 6), 0.6, 10)  # Beta(12, 14)
+    assert e.spread == pytest.approx(sd, abs=0.005)
+    # More attempts, less spread; no attempts at all would leave the prior's spread; never above 3.
+    assert estimate(Observation("HasSession", 160, 60), 0.6, 10).spread < e.spread / 2
+    assert estimate(Observation("HasSession", 1, 0), 0.01, 0.5).spread == 3.0
 
 
 def test_posterior_mean_and_interval():
@@ -105,6 +129,7 @@ def test_calibrated_values_must_fit_the_configuration():
         calibration.apply(controlled, estimates)
     applied = calibration.apply(Settings(), calibrate([Observation("HasSession", 20, 6)], Settings()))
     assert applied.edge_probability["HasSession"] == round((6 + 6) / 30, 3)
+    assert 0 < applied.probability_spread["HasSession"] < 0.5
 
 
 def test_cli_writes_a_file_to_layer_on_the_configuration(tmp_path, capsys):
@@ -119,9 +144,15 @@ def test_cli_writes_a_file_to_layer_on_the_configuration(tmp_path, capsys):
     assert doc["edge_probability"]["CanRDP"] == round((10 * 0.5 + 4) / 16, 3)  # prior from the given config
     assert doc["per_action_detection"] == round((10 * 0.1 + 6) / 50, 3)
     assert doc["targeted_edge_probability"]["GenericAll->Domain"] == round((10 * 0.9 + 2) / 13, 3)
+    # How uncertain each value still is, for the Rank Held trials (targeted values have none).
+    spreads = doc["probability_spread"]
+    assert spreads["HasSession"] == round(math.sqrt(trigamma(12) + trigamma(14)), 3)
+    assert set(spreads) == {"HasSession", "CanRDP", "per_action_detection"}
+    assert "Spread" in err
 
     layered = load_settings([base, out])
     assert layered.edge_probability["CanRDP"] == doc["edge_probability"]["CanRDP"]
+    assert layered.spread("HasSession") == spreads["HasSession"] and layered.spread("AdminTo") == 0.5
     assert layered.edge_probability["AdminTo"] == 0.9  # untouched defaults stay
     run = [
         "run",

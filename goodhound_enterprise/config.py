@@ -218,6 +218,12 @@ DUAL_CONTROL_GATED_EDGES = frozenset({"CyberArk_HasAccessTo", "CyberArk_CanGrant
 
 RISK_MODELS = ("probability", "goodhound")
 
+#: Factors of a relationship's probability that are varied on their own by the sensitivity check, as
+#: per-relationship events: not being detected (every attacker action) and a session still being
+#: usable (HasSession seen some time ago). Also keys of [probability_spread].
+DETECTION_FAMILY = "per_action_detection"
+AGEING_FAMILY = "session_ageing"
+
 # Simple settings by type, so a wrong type in the TOML file is reported by name.
 _INT_SETTINGS = (
     "default_cost",
@@ -245,7 +251,15 @@ _TEXT_SETTINGS = ("target_label", "target_objectid", "domain_sid", "risk_model")
 #: Settings that change how fast a run goes, or what the report adds, but not what it finds:
 #: left out of the fingerprint, so changing them does not break the trend.
 _NOT_FINGERPRINTED = frozenset(
-    {"concurrency", "rate_limit", "page_size", "sensitivity_trials", "sensitivity_spread", "plan_candidates"}
+    {
+        "concurrency",
+        "rate_limit",
+        "page_size",
+        "sensitivity_trials",
+        "sensitivity_spread",
+        "probability_spread",
+        "plan_candidates",
+    }
 )
 
 # GoodHound priced some rights higher when the target is a Domain object.
@@ -366,6 +380,10 @@ class Settings:
     #: weakest links for the comparison can add a few distinct-user counts. 0 turns it off.
     sensitivity_trials: int = 100
     sensitivity_spread: float = 0.5
+    #: Per-kind spreads (log-odds) for those trials, overriding ``sensitivity_spread``: relationship
+    #: kinds, ``per_action_detection``, ``session_ageing`` or a gate family. ``calibrate`` writes them
+    #: from what the pentest results leave uncertain.
+    probability_spread: dict[str, float] = field(default_factory=dict)
     #: Remediation plan: after the first fix (the top weakest link), each step scores at most this
     #: many candidate fixes exactly, the most promising first, and takes the best. Scoring takes
     #: distinct-user counts, so this caps the plan's queries. 0 turns the plan off.
@@ -417,6 +435,7 @@ class Settings:
             "targeted_edges": self.targeted_costs,
             "edge_probability": self.edge_probability,
             "targeted_edge_probability": self.targeted_probability,
+            "probability_spread": self.probability_spread,
         }
         for table, values in tables.items():
             if not isinstance(values, dict):
@@ -456,6 +475,7 @@ class Settings:
         if not 0.0 <= self.sensitivity_spread <= 3.0:
             raise ValueError("sensitivity_spread must be between 0 and 3 (log-odds)")
         self._control_by_kind = self._check_shared_controls()
+        self._check_spreads()
         if not 0.0 < self.reliable_threshold <= 1.0:
             raise ValueError(f"reliable_threshold must be above 0 and at most 1, got {self.reliable_threshold}")
         if not 1 <= self.exact_path_limit <= 16:
@@ -493,6 +513,30 @@ class Settings:
                     )
                 by_kind[kind] = (name, q)
         return by_kind
+
+    def _check_spreads(self) -> None:
+        varied = {
+            DETECTION_FAMILY,
+            AGEING_FAMILY,
+            "cyberark-approval",
+            *(f"shared-control-{n}" for n in self.shared_controls),
+        }
+        for key, value in self.probability_spread.items():
+            if not 0.0 <= float(value) <= 3.0:
+                raise ValueError(f"[probability_spread] {key} must be between 0 and 3 (log-odds), got {value}")
+            if key in self.structural_edges:
+                raise ValueError(f"[probability_spread] {key} is structural (no attacker action): nothing to vary")
+            opengraph = any(key.startswith(f"{prefix.rstrip('_')}_") for prefix in self.opengraph if prefix)
+            if key not in varied and key not in self.traversable_edges and key not in OPENGRAPH_EDGE_PROBABILITY:
+                if not opengraph:
+                    raise ValueError(
+                        f"[probability_spread] {key} is not a relationship kind this run traverses, nor one of "
+                        f"{DETECTION_FAMILY}, {AGEING_FAMILY}, cyberark-approval or shared-control-NAME"
+                    )
+
+    def spread(self, family: str) -> float:
+        """Log-odds spread of one family in the sensitivity trials."""
+        return float(self.probability_spread.get(family, self.sensitivity_spread))
 
     def shared_control(self, edge_kind: str) -> tuple[str, float] | None:
         """(name, probability) of the shared control that also decides this relationship kind, if any."""
@@ -543,18 +587,31 @@ class Settings:
         technique probability x session freshness (HasSession only)
         x (1 - per-action detection) for every non-structural hop.
         """
+        p = self.base_probability(edge_kind, target_kind) * self.session_decay(edge_kind, last_seen, now)
+        if self.detects(edge_kind):
+            p *= 1.0 - self.per_action_detection
+        return max(0.0, min(1.0, p))
+
+    def base_probability(self, edge_kind: str, target_kind: str | None = None) -> float:
+        """The technique probability for this target kind (before session ageing and detection)."""
         p = None
         if target_kind:
             p = self.targeted_probability.get(f"{edge_kind}->{target_kind}")
         if p is None:
             p = self.edge_probability.get(edge_kind, self.default_probability)
+        return float(p)
+
+    def session_decay(self, edge_kind: str, last_seen: str | None = None, now: datetime | None = None) -> float:
+        """Chance that a session last seen at ``last_seen`` is still usable (1 for other kinds)."""
         if edge_kind == "HasSession" and self.session_half_life_days and last_seen and now:
             age = _age_days(last_seen, now)
             if age is not None and age > 0:
-                p *= 0.5 ** (age / self.session_half_life_days)
-        if edge_kind not in self.structural_edges:
-            p *= 1.0 - self.per_action_detection
-        return max(0.0, min(1.0, p))
+                return float(0.5 ** (age / self.session_half_life_days))
+        return 1.0
+
+    def detects(self, edge_kind: str) -> bool:
+        """Whether per-action detection applies (every attacker action, not structural hops)."""
+        return edge_kind not in self.structural_edges and self.per_action_detection > 0
 
     def technique_probability(self, edge_kind: str) -> float:
         """The best technique probability a relationship kind has, over any target kind.
@@ -593,7 +650,14 @@ class Settings:
 
 
 #: Tables that a later config file extends key by key instead of replacing.
-_MERGED_TABLES = ("edges", "targeted_edges", "edge_probability", "targeted_edge_probability", "shared_controls")
+_MERGED_TABLES = (
+    "edges",
+    "targeted_edges",
+    "edge_probability",
+    "targeted_edge_probability",
+    "probability_spread",
+    "shared_controls",
+)
 
 
 def _read_config(path: str | Path) -> dict[str, Any]:
@@ -604,7 +668,7 @@ def _read_config(path: str | Path) -> dict[str, Any]:
         raise ValueError(f"Cannot read the config file {path}: {exc.strerror or exc}") from None
     except tomllib.TOMLDecodeError as exc:
         raise ValueError(f"The config file {path} is not valid TOML: {exc}") from None
-    for table in _MERGED_TABLES[:4]:
+    for table in _MERGED_TABLES[:5]:
         if table in raw and not isinstance(raw[table], dict):
             raise ValueError(f"[{table}] must be a table of relationship kind = value")
     return raw

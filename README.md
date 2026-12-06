@@ -39,9 +39,10 @@ the shortest paths over reliable relationships only, so the longer, likelier rou
 [docs/RISK_MODEL.md](docs/RISK_MODEL.md#the-model).
 
 The probabilities are calibration defaults, so every busiest path and weakest link also gets a **Rank
-Held**: the share of 100 plausible calibrations (each relationship kind's odds varied about ×1.6 either
-way) in which it keeps its rank or a better one. The trials run in memory; only scoring the next few
-links adds a handful of distinct-user counts. `--sensitivity-trials 0` turns it off.
+Held**: the share of 100 plausible calibrations (each relationship kind's odds, detection's and session
+ageing's varied about ×1.6 either way, or by what `calibrate` found) in which it keeps its rank or a
+better one. The trials run in memory; only scoring the next few links adds a handful of distinct-user
+counts. `--sensitivity-trials 0` turns it off.
 
 Paths that leave AD and come back can be included with `--opengraph CyberArk,MSSQL`. For example, an AD
 group synced into CyberArk retrieves the vaulted password of a Tier Zero admin. CyberArk dual control
@@ -138,9 +139,9 @@ Sample reports from the demo tenant are in [`examples/demo-report/`](examples/de
 `python examples/make_demo_reports.py` regenerates them with a fixed clock, so the numbers do not drift.
 `1-baseline.*` is the first run. `2-after-fix.*` is a second run after removing Domain Users'
 RDP right. In the baseline, the two links behind that path top the weakest links at 12.85
-points of exposure each (Rank Held 91% and 96%). After the fix, exposure drops from 35.84% to
+points of exposure each (Rank Held 92% and 96%). After the fix, exposure drops from 35.84% to
 22.99%, exactly as predicted, and SQL01's session becomes the new top link because its users no
-longer have a fallback route. Its Rank Held is only 71%: FINANCE's ESC1 template is close behind,
+longer have a fallback route. Its Rank Held is only 73%: FINANCE's ESC1 template is close behind,
 so which of the two comes first depends on the calibration. The baseline's remediation plan saw
 this coming: its step 2 is SQL01's session at 9.73 points, although on its own it removes only
 6.03, and four fixes take exposure to 0.
@@ -164,7 +165,8 @@ goodhound-enterprise run -c config.toml -c calibrated.toml ...
 ```
 
 Each value becomes the Beta posterior mean, with the current value worth 10 attempts
-(`--prior-weight`), and a 90% credible interval is printed next to it. Later `-c` files win, so the
+(`--prior-weight`), and a 90% credible interval is printed next to it. How uncertain each value still
+is goes to `[probability_spread]`, so Rank Held varies a well-tested technique less. Later `-c` files win, so the
 calibrated file layers on top of your configuration. See
 [docs/RISK_MODEL.md](docs/RISK_MODEL.md#calibrating-against-your-own-results).
 
