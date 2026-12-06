@@ -22,6 +22,13 @@ def _pct(p: float) -> str:
     return f"{p * 100:.1f}%"
 
 
+def _target_name(r: AnalysisResult) -> str:
+    """What the paths lead to: Tier Zero, another target label, or the one target object."""
+    if r.target is not None:
+        return r.target.display
+    return "Tier Zero" if r.settings.target_label == "Tag_Tier_Zero" else r.settings.target_label
+
+
 def _summary(r: AnalysisResult) -> list[tuple[str, str]]:
     users = (
         "n/a"
@@ -180,7 +187,7 @@ def _risk_note(r: AnalysisResult) -> str:
     if _probability_model(r):
         return (
             "Risk = reach probability x users in the starting node / all enabled non-Tier Zero users x 100: the "
-            "expected % of users whose compromise reaches Tier Zero through it. Reach = chance that at least one "
+            f"expected % of users whose compromise reaches {_target_name(r)} through it. Reach = chance that at least one "
             "visible path works; each hop's probability combines technique success, session freshness and a "
             f"{r.settings.per_action_detection:.0%} chance per attacker action of being caught. "
             "Path shown = the most likely one. See docs/RISK_MODEL.md."
@@ -223,14 +230,26 @@ def _table(headers: Sequence[str], rows: Sequence[Sequence[str]], max_col: int =
 
 def to_stdout(r: AnalysisResult) -> str:
     parts = ["GRAND TOTALS", _table(["Metric", "Value"], [list(x) for x in _summary(r)])]
-    parts += ["", "BUSIEST PATHS", _table(*_busy_table(r)) if r.busiest else "No paths to Tier Zero."]
+    parts += ["", "BUSIEST PATHS", _table(*_busy_table(r)) if r.busiest else f"No paths to {_target_name(r)}."]
     parts += ["", "THE WEAKEST LINKS", _table(*_weak_table(r)) if r.weakest else "None."]
     parts += ["", _risk_note(r), _weak_note(r)]
     return "\n".join(parts)
 
 
 def _md_escape(s: str) -> str:
-    return s.replace("|", "\\|").replace("\n", " ")
+    """Object names come from the directory: keep them from breaking the table or rendering as HTML."""
+    return s.replace("|", "\\|").replace("<", "\\<").replace("\n", " ")
+
+
+def _md_code(s: str) -> str:
+    """An inline code span that no run of backticks inside ``s`` can close early."""
+    s = s.replace("\n", " ")
+    ticks = 1
+    while "`" * ticks in s:  # one longer than the longest run inside
+        ticks += 1
+    fence = "`" * ticks
+    pad = " " if s.startswith("`") or s.endswith("`") else ""
+    return f"{fence}{pad}{s}{pad}{fence}"
 
 
 def _md_table(headers: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
@@ -241,9 +260,9 @@ def _md_table(headers: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
 
 def to_markdown(r: AnalysisResult) -> str:
     parts = ["# GoodHound Enterprise report", "", "## Grand totals", _md_table(["Metric", "Value"], _summary(r))]
-    parts += ["", "## Busiest paths", _md_table(*_busy_table(r)), "", f"_{_risk_note(r)}_"]
+    parts += ["", "## Busiest paths", _md_table(*_busy_table(r)), "", f"_{_md_escape(_risk_note(r))}_"]
     parts += ["", "### Queries to view these paths", ""]
-    parts += [f"{i}. `{p.query}`" for i, p in enumerate(r.busiest, 1)]
+    parts += [f"{i}. {_md_code(p.query)}" for i, p in enumerate(r.busiest, 1)]
     parts += ["", "## The weakest links", _md_table(*_weak_table(r)), "", f"_{_weak_note(r)}_"]
     resolved = r.history.get("resolved") if r.history else None
     if resolved:
@@ -369,7 +388,9 @@ def to_html(r: AnalysisResult) -> str:
     e = html.escape
     kpi = []
     if _probability_model(r) and r.exposure is not None:
-        kpi.append((f"{r.exposure}%", "probability-weighted exposure (expected share of users who reach Tier Zero)"))
+        kpi.append(
+            (f"{r.exposure}%", f"probability-weighted exposure (expected share of users who reach {_target_name(r)})")
+        )
     kpi += [
         (str(r.users_with_path if r.users_with_path is not None else "n/a"), "non-Tier Zero users with a path"),
         (f"{r.percentage_with_path}%", "of enabled non-Tier Zero users"),
@@ -421,7 +442,7 @@ def to_html(r: AnalysisResult) -> str:
 <div class="kpis">{kpis}</div>
 <h2>Busiest paths</h2>
 <div class="card"><table><tr><th>#</th>{busy_head}<th>Path</th></tr>
-{"".join(busy) or f"<tr><td colspan='{busy_span}'>No paths to Tier Zero.</td></tr>"}</table></div>
+{"".join(busy) or f"<tr><td colspan='{busy_span}'>No paths to {e(_target_name(r))}.</td></tr>"}</table></div>
 <p class="note">{e(_risk_note(r))}</p>
 <h2>The weakest links</h2>
 <div class="card"><table><tr><th>#</th><th>Relationship</th>{weak_head}</tr>

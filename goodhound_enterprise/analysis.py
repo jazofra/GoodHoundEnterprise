@@ -546,10 +546,12 @@ async def analyse(
     results: int = 5,
     sort: str = "risk",
     progress: ProgressFn | None = None,
+    now: datetime | None = None,
 ) -> AnalysisResult:
+    """Run the whole analysis. ``now`` fixes the clock (session ageing, report time); default: the current time."""
     settings = source.settings
     progress = progress or (lambda msg: log.info(msg))
-    started = datetime.now(UTC)
+    started = now or datetime.now(UTC)
     opengraph: dict[str, list[str]] = {}
     dual_control: frozenset[tuple[str, str]] = frozenset()
     if settings.opengraph:

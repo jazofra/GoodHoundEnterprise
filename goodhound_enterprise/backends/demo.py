@@ -12,6 +12,7 @@ import re
 from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .base import QueryError
@@ -220,10 +221,7 @@ def _graph(
     return {
         "data": {
             "nodes": {str(n.id): _node_json(n) for n in nodes},
-            "edges": [
-                {"source": str(s), "target": str(t), "kind": k, "label": k, "lastSeen": "2026-11-05T22:00:00Z"}
-                for s, k, t in edges
-            ],
+            "edges": [{"source": str(s), "target": str(t), "kind": k, "label": k} for s, k, t in edges],
             "literals": [{"key": k, "value": v} for k, v in literals],
         }
     }
@@ -249,9 +247,13 @@ _FIRST_HOPS = re.compile(r"MATCH p=\(s:User \{objectid: '([^']+)'\}\)-\[:([\w|]+
 class DemoExecutor:
     name = "demo"
 
-    def __init__(self, graph: DemoGraph | None = None) -> None:
+    def __init__(self, graph: DemoGraph | None = None, *, sessions_seen: datetime | None = None) -> None:
         self.g = graph or build_demo_graph()
         self.log: list[str] = []
+        # When every relationship was last seen. Sessions age (see Settings.session_half_life_days),
+        # so a fixed date would make the demo's numbers drift as time passes: default to a day ago.
+        seen = sessions_seen or datetime.now(UTC) - timedelta(days=1)
+        self.last_seen = seen.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     def _target_test(self, target_oid: str | None):
         if target_oid is None:
@@ -280,6 +282,12 @@ class DemoExecutor:
 
     async def run(self, query: str) -> Any:
         self.log.append(query)
+        result = self._answer(query)
+        for edge in result["data"]["edges"]:
+            edge["lastSeen"] = self.last_seen
+        return result
+
+    def _answer(self, query: str) -> dict[str, Any]:
         limit_match = _LIMIT.search(query)
         limit = int(limit_match.group(1)) if limit_match else 1000
         g = self.g

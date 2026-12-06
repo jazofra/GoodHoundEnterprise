@@ -27,7 +27,7 @@ MARKETING = f"{DOMAIN_SID}-1208"
 
 
 def demo_settings(**kw) -> Settings:
-    kw.setdefault("session_half_life_days", 0)  # demo timestamps are fixed; keep numbers stable
+    kw.setdefault("session_half_life_days", 0)  # no session ageing: expected probabilities are exact constants
     return Settings(rate_limit=0, **kw)
 
 
@@ -227,8 +227,10 @@ async def test_an_interrupted_run_resumes_from_its_checkpoint(tmp_path):
     path = tmp_path / "cp.db"
     fresh, fresh_executor = await run_demo()
 
+    interrupted = Checkpoint(path, "demo")
     with pytest.raises(QueryError, match="connection lost"):
-        await run_demo(DiesAfter(6), checkpoint=Checkpoint(path, "demo"), concurrency=1)
+        await run_demo(DiesAfter(6), checkpoint=interrupted, concurrency=1)
+    interrupted.close()  # as the CLI does when a run stops
     assert os.stat(path).st_mode & 0o777 == 0o600
 
     checkpoint = Checkpoint(path, "demo", resume=True)
@@ -263,11 +265,15 @@ def test_checkpoint_scopes_and_ages(tmp_path):
     assert again.get("q3") is Checkpoint.MISSING and again.hits == 2
     again.close()
 
-    assert Checkpoint(path, "tenant-a", resume=True, max_age_hours=0).available == 0  # too old to trust
+    too_old = Checkpoint(path, "tenant-a", resume=True, max_age_hours=0)
+    assert too_old.available == 0  # too old to trust
+    too_old.close()
     stale = Checkpoint(path, "tenant-a")
     stale.put("q1", 1)
     stale.close()
-    assert Checkpoint(path, "tenant-a").available == 0  # a new run without --resume starts afresh
+    afresh = Checkpoint(path, "tenant-a")
+    assert afresh.available == 0  # a new run without --resume starts afresh
+    afresh.close()
 
 
 def test_cli_checkpoint_is_removed_after_a_complete_run(tmp_path, capsys):
@@ -317,6 +323,13 @@ async def test_a_changed_route_is_neither_new_nor_resolved(tmp_path):
 
 
 # ---------------------------------------------------------------- reports
+
+
+def test_markdown_cells_cannot_inject_html_or_break_code_spans():
+    assert report._md_escape("<img src=x onerror=alert(1)>|x") == "\\<img src=x onerror=alert(1)>\\|x"
+    assert report._md_code("MATCH (n) RETURN n LIMIT 1") == "`MATCH (n) RETURN n LIMIT 1`"
+    assert report._md_code("a`b``c") == "```a`b``c```"
+    assert report._md_code("`x") == "`` `x ``"
 
 
 async def test_csv_cells_cannot_run_as_formulas(tmp_path):

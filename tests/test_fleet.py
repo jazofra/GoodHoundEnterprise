@@ -13,7 +13,7 @@ from goodhound_enterprise.backends.demo import DOMAIN_SID, DemoExecutor
 from goodhound_enterprise.config import Settings
 from goodhound_enterprise.fleet import FleetConfig, run_fleet
 from goodhound_enterprise.fleet import report as fleet_report
-from goodhound_enterprise.fleet.agent import FALLBACK_BETA, AgentConfig, TokenBudget, run_agent
+from goodhound_enterprise.fleet.agent import FALLBACK_BETA, AgentConfig, TokenBudget, _request, run_agent
 from goodhound_enterprise.fleet.gateway import MAX_RESULT_CHARS, Gateway
 from goodhound_enterprise.fleet.orchestrator import plan_tasks
 from goodhound_enterprise.fleet.prompts import CARD_SCHEMA, PLAN_SCHEMA
@@ -271,6 +271,13 @@ async def test_haiku_gets_no_fallbacks_param(gateway):
         budget=budget,
     )
     assert "fallbacks" not in model.requests[0] and "betas" not in model.requests[0]
+
+
+@pytest.mark.parametrize("model", ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5"])
+def test_current_models_get_server_side_fallbacks(model):
+    req = _request(AgentConfig(model), "s", [], [], {"type": "object"})
+    assert req["fallbacks"] == "default" and req["betas"] == [FALLBACK_BETA]
+    assert "fallbacks" not in _request(AgentConfig(model, fallbacks=False), "s", [], [], {"type": "object"})
 
 
 async def test_fleet_reports_render_and_escape(gateway, tmp_path):

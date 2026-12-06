@@ -1,4 +1,6 @@
 import sqlite3
+from contextlib import closing
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -15,7 +17,7 @@ N = 386  # enabled non-Tier Zero users in the demo
 
 
 async def run_demo(graph=None, **settings_kw):
-    settings_kw.setdefault("session_half_life_days", 0)  # demo timestamps are fixed; keep numbers stable
+    settings_kw.setdefault("session_half_life_days", 0)  # no session ageing: expected probabilities are exact constants
     executor = DemoExecutor(graph)
     source = CypherGraphSource(executor, Settings(rate_limit=0, **settings_kw))
     result = await analyse(source, tenant="demo", results=5)
@@ -70,6 +72,21 @@ async def test_exposure_counts_each_user_once_at_their_best_path():
     expected = 100 * (sum(best[g] * members[g] for g in best) + rest * rows["DOMAIN USERS"].reach) / N
     assert result.exposure == pytest.approx(expected, abs=0.02)
     assert not result.exposure_is_estimate
+
+
+async def test_demo_results_do_not_depend_on_the_date():
+    """The demo's sessions are stamped relative to the clock, so they never age out of the ranking."""
+
+    async def exposure_at(when: datetime):
+        executor = DemoExecutor(sessions_seen=when - timedelta(days=1))
+        result = await analyse(CypherGraphSource(executor, Settings(rate_limit=0)), tenant="demo", now=when)
+        assert result.generated_at == when
+        return result.exposure, [r.path.start.name for r in result.busiest]
+
+    assert await exposure_at(datetime(2026, 11, 6, tzinfo=UTC)) == await exposure_at(datetime(2031, 3, 1, tzinfo=UTC))
+
+    seen = datetime.fromisoformat(DemoExecutor().last_seen.replace("Z", "+00:00"))
+    assert timedelta(hours=23) < datetime.now(UTC) - seen < timedelta(hours=25)
 
 
 async def test_weakest_links_rank_by_exposure_removed():
@@ -263,7 +280,8 @@ async def test_history_upgrades_an_old_database(tmp_path):
     result, _ = await run_demo()
     delta = history.record(result, db)
     assert delta.previous_run_at == "2026-01-01T00:00:00+00:00" and delta.previous_exposure is None
-    cols = {r[1] for r in sqlite3.connect(db).execute("PRAGMA table_info(observations)")}
+    with closing(sqlite3.connect(db)) as con:
+        cols = {r[1] for r in con.execute("PRAGMA table_info(observations)")}
     assert {"path_probability", "reach", "paths"} <= cols
 
 
@@ -378,3 +396,6 @@ async def test_target_object_mode_measures_who_can_reach_one_object():
     path_queries = [q for q in executor.log if "hortestPath" in q and "(w:Group)" not in q]
     assert all(f"(t {{objectid: '{sql_admins}'}})" in q for q in path_queries)
     assert dict(report._summary(result))["Enabled users already in the target (not counted below)"] == "1"
+    # The report names the target, not Tier Zero.
+    assert "reaches SQL ADMINS@CONTOSO.LOCAL through it" in report.to_stdout(result)
+    assert "who reach SQL ADMINS@CONTOSO.LOCAL)" in report.to_html(result)

@@ -205,13 +205,58 @@ _COLLECT_RE = re.compile(r"\bcollect\s*\(", re.IGNORECASE)
 _LIST_RE = re.compile(r"\[([^\[\]]*,[^\[\]]*)\]")
 
 
+def _code_only(query: str) -> str:
+    """``query`` as a Cypher parser reads it: string literals emptied, quoted names replaced
+    and comments removed.
+
+    One left-to-right pass, because each construct hides the others: a quote inside a
+    comment does not start a string, and ``//`` inside a string is not a comment. Blanking
+    single-quoted strings alone would let ``"a'" SET n.x = 1 ... '`` or ``/* ' */ SET ...``
+    hide a write from the checks, and ``RETURN n // LIMIT 5`` pass for a bounded query.
+    """
+    out: list[str] = []
+    i, n = 0, len(query)
+    while i < n:
+        c = query[i]
+        if c in "'\"":
+            j = i + 1
+            while j < n and query[j] != c:
+                j += 2 if query[j] == "\\" else 1
+            if j >= n:
+                raise UnsafeQueryError(f"Unterminated string literal: {query[:200]}")
+            out.append("''")
+            i = j + 1
+        elif c == "`":  # quoted name; a doubled backtick is an escaped one
+            j = i + 1
+            while (j := query.find("`", j)) != -1 and query.startswith("``", j):
+                j += 2
+            if j == -1:
+                raise UnsafeQueryError(f"Unterminated quoted name: {query[:200]}")
+            out.append("_")
+            i = j + 1
+        elif query.startswith("//", i):
+            end = query.find("\n", i)
+            i = n if end == -1 else end
+            out.append(" ")
+        elif query.startswith("/*", i):
+            end = query.find("*/", i + 2)
+            if end == -1:
+                raise UnsafeQueryError(f"Unterminated comment: {query[:200]}")
+            out.append(" ")
+            i = end + 2
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
 def assert_hunter_safe(query: str, max_hops: int = HUNTER_MAX_HOPS) -> None:
     """Raise ``UnsafeQueryError`` if ``query`` breaks a documented Hunter rule.
 
-    String literals are blanked first so object names cannot trigger false
-    positives.
+    The checks run on the code only (see ``_code_only``), so object names cannot
+    trigger false positives and quotes or comments cannot hide a clause.
     """
-    stripped = re.sub(r"'(?:\\.|[^'\\])*'", "''", query)
+    stripped = _code_only(query)
     m = _LIMIT_RE.search(stripped)
     if not m or not 1 <= int(m.group(1)) <= HUNTER_MAX_LIMIT:
         raise UnsafeQueryError(f"Query must end with LIMIT 1..{HUNTER_MAX_LIMIT}: {query}")

@@ -99,7 +99,10 @@ failure shows in the report.
 ### Safety
 
 - **Read-only end to end.** Hunter is read-only, the gateway exposes no write tool, and every query passes
-  the same guard-rails as the engine.
+  the same guard-rails as the engine. Agents write their own `run_cypher` queries, so the check reads a
+  query the way a Cypher parser does: quotes and comments cannot hide a write clause or fake the `LIMIT`.
+  With `--backend rest` this check is what stands between an agent and the graph if the tenant has Cypher
+  mutations enabled, so keep it in place when adding tools.
 - **Prompt injection.** Anyone who can edit an AD object controls its name and description. Tool results
   are returned as JSON data, and every prompt tells the model never to follow instructions found in them.
   Agents cannot act on such instructions anyway, because they have no write tools. Do not add ticketing
