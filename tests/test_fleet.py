@@ -298,6 +298,8 @@ def test_cli_dry_run_calls_no_model(tmp_path, capsys):
             "--backend",
             "demo",
             "--db-skip",
+            "--rate-limit",
+            "0",
             "--dry-run",
             "--links",
             "2",

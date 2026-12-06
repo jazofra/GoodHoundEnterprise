@@ -279,7 +279,8 @@ def test_checkpoint_scopes_and_ages(tmp_path):
 
 def test_cli_checkpoint_is_removed_after_a_complete_run(tmp_path, capsys):
     path = tmp_path / "cp.db"
-    base = ["run", "--backend", "demo", "--db-skip", "-o", "json", "-d", str(tmp_path), "--checkpoint", str(path)]
+    base = ["run", "--backend", "demo", "--db-skip", "--rate-limit", "0", "-o", "json", "-d", str(tmp_path)]
+    base += ["--checkpoint", str(path)]
     assert cli.main(base) == 0
     assert not path.exists()
     assert cli.main([*base, "--resume"]) == 0

@@ -6,10 +6,10 @@ GoodHound Enterprise brings [GoodHound](https://github.com/idnahacks/GoodHound)'
 with the BHE REST API as a fallback.
 
 > **Status: exploration / prototype.** The full pipeline works against a simulated
-> Hunter server, over both in-process MCP and streamable HTTP. It has not been run
-> against a live tenant yet: Hunter is in closed beta and its tool catalogue is not
-> public. Start with [docs/FEASIBILITY.md](docs/FEASIBILITY.md), which covers the
-> analysis, the design decisions and what still needs checking on a real tenant.
+> Hunter server, over both in-process MCP and streamable HTTP. Hunter is in closed
+> beta and its tool catalogue is not public, so start with
+> [docs/FEASIBILITY.md](docs/FEASIBILITY.md): it covers the analysis, the design
+> decisions, and what to check on your tenant (and what long runs have settled).
 
 It answers GoodHound's questions:
 

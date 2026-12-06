@@ -301,6 +301,11 @@ async def discover_oauth_metadata(server_url: str, *, transport: Any = None) -> 
     return prm, None
 
 
+#: Seconds before the first retry of OAuth metadata discovery and of a dropped session (doubling).
+DISCOVERY_BACKOFF = 2.0
+RECONNECT_BACKOFF = 2.0
+
+
 def _oauth_provider(url: str, storage: FileTokenStorage, callback: BrowserCallback, discover: Any = None):
     from mcp.client.auth import OAuthClientProvider
     from mcp.shared.auth import OAuthClientMetadata
@@ -340,7 +345,7 @@ def _oauth_provider(url: str, storage: FileTokenStorage, callback: BrowserCallba
                         storage.save_metadata(prm, asm)
                         return prm, asm
                 if attempt < 2:
-                    await asyncio.sleep(2 ** (attempt + 1))
+                    await asyncio.sleep(DISCOVERY_BACKOFF * 2**attempt)
             prm, asm = storage.load_metadata()
             if asm is not None:
                 log.warning("Using the cached OAuth metadata (token endpoint %s)", asm.token_endpoint)
@@ -606,7 +611,7 @@ class HunterExecutor:
             except HunterSessionLost as exc:
                 if attempt == self.max_reconnects:
                     raise
-                delay = min(2 ** (attempt + 1), 30)
+                delay = min(RECONNECT_BACKOFF * 2**attempt, 30)
                 log.warning("%s; reconnecting in %ss", exc, delay)
                 await asyncio.sleep(delay)
         raise AssertionError("unreachable")
