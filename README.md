@@ -33,9 +33,10 @@ session was seen. [docs/RISK_MODEL.md](docs/RISK_MODEL.md) gives the formulas, t
 defaults and the assumptions. `--risk-model goodhound` keeps GoodHound's original formula.
 
 The shortest path is not always the most likely one: three reliable ACL hops beat RDP plus session
-theft. When a start node's shortest paths use an unreliable relationship, a second query looks for
-the shortest paths over reliable relationships only, so the longer, likelier route counts too
-(`--no-reliable-search` turns this off). See
+theft. When a start node's shortest paths use an unreliable relationship, more queries look for the
+shortest paths over the reliable relationships only, and over those plus session theft, so the
+longer, likelier routes count too (`--reliable-thresholds 0.8,0.6`; `--no-reliable-search` turns this
+off). See
 [docs/RISK_MODEL.md](docs/RISK_MODEL.md#the-model).
 
 The probabilities are calibration defaults, so every busiest path and weakest link also gets a **Rank
@@ -180,7 +181,7 @@ calibrated file layers on top of your configuration. See
 | `-sch` schema file (Cypher writes) | `-c config.toml` (repeatable, later files win): edge costs, probabilities, target label, limits (read-only) |
 | `--db-skip`, `-sqlpath` | `--db-skip`, `--db` |
 | — | `--risk-model probability\|goodhound`, `--detection`, `--session-half-life`, `--sort probability` |
-| — | `--domain-sid`, `--max-hops` (≤10), `--target-label`, `--include-users`, `--reuse-suffixes`, `--no-stitch`, `--one-path-per-target`, `--no-reliable-search`, `--reliable-threshold`, `--sensitivity-trials`, `--sensitivity-spread`, `--plan-candidates`, `--concurrency`, `--rate-limit` |
+| — | `--domain-sid`, `--max-hops` (≤10), `--target-label`, `--include-users`, `--reuse-suffixes`, `--no-stitch`, `--one-path-per-target`, `--no-reliable-search`, `--reliable-thresholds`, `--sensitivity-trials`, `--sensitivity-spread`, `--plan-candidates`, `--concurrency`, `--rate-limit` |
 | — | `--opengraph CyberArk,MSSQL` (also traverse OpenGraph extension edges), `--dual-control-probability` |
 | — | `--target-objectid` (who can reach one object, instead of Tier Zero) |
 | — | `--resume`, `--checkpoint`, `--no-checkpoint` (continue an interrupted run) |

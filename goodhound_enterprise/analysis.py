@@ -175,6 +175,7 @@ class AnalysisResult:
     # Second searches over reliable relationship kinds only (start nodes whose shortest paths
     # use an unreliable relationship), those that failed, and whether the backend rejected them.
     reliable_searches: int = 0
+    reliable_search_starts: int = 0
     reliable_search_failed: list[str] = field(default_factory=list)
     reliable_search_unavailable: bool = False
     # Calibration sensitivity: trials run (0: not computed) and the log-odds spread used.
@@ -813,6 +814,7 @@ async def analyse(
         stitch_unavailable=source.stitch_unsupported,
         resumed_queries=source.checkpoint.hits if source.checkpoint is not None else 0,
         reliable_searches=source.reliable_searches,
+        reliable_search_starts=len(source.reliable_search_starts - set(skipped)),
         reliable_search_failed=sorted(set(source.reliable_search_failed) - set(skipped)),
         reliable_search_unavailable=source.reliable_search_unsupported,
         sensitivity_trials=trials,

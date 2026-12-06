@@ -243,7 +243,6 @@ _NUMBER_SETTINGS = (
     "per_action_detection",
     "session_half_life_days",
     "dual_control_probability",
-    "reliable_threshold",
     "sensitivity_spread",
 )
 _BOOL_SETTINGS = ("include_users", "all_shortest_paths", "reuse_suffixes", "stitch", "reliable_search")
@@ -369,11 +368,13 @@ class Settings:
     #: requires dual control: the attacker must also compromise or deceive an approver.
     dual_control_probability: float = 0.25
     #: The shortest path is not always the most likely one: three reliable ACL hops beat RDP plus
-    #: session theft. When a start node's shortest paths use a relationship kind whose technique
-    #: probability is below ``reliable_threshold``, search again over the reliable kinds only and
-    #: merge both answers. Costs one query per such start node. Probability model only.
+    #: session theft. For each threshold (a tier) below which a start node's shortest paths use a
+    #: relationship kind, search again over the kinds at or above it and merge the answers. The
+    #: second tier finds mixed paths: reliable hops plus one session theft can beat RDP plus that
+    #: theft. One query per tier and such start node (tiers allowing the same kinds run once).
+    #: Probability model only.
     reliable_search: bool = True
-    reliable_threshold: float = 0.8
+    reliable_thresholds: list[float] = field(default_factory=lambda: [0.8, 0.6])
     #: Calibration sensitivity: re-rank the busiest paths and weakest links this many times with
     #: every relationship kind's odds multiplied by a random factor ``exp(N(0, sensitivity_spread))``,
     #: and report how often each item keeps its rank. The trials run in memory; scoring twice as many
@@ -414,6 +415,8 @@ class Settings:
                 raise ValueError(f"{name} must be text, got {value!r}")
         if not isinstance(self.opengraph, list) or not all(isinstance(p, str) for p in self.opengraph):
             raise ValueError(f"opengraph must be a list of names, got {self.opengraph!r}")
+        if not isinstance(self.reliable_thresholds, list) or not all(map(is_number, self.reliable_thresholds)):
+            raise ValueError(f"reliable_thresholds must be a list of probabilities, got {self.reliable_thresholds!r}")
         if not isinstance(self.shared_controls, dict):
             raise ValueError("[shared_controls] must be a table of [shared_controls.NAME] tables")
         for name, control in self.shared_controls.items():
@@ -476,8 +479,11 @@ class Settings:
             raise ValueError("sensitivity_spread must be between 0 and 3 (log-odds)")
         self._control_by_kind = self._check_shared_controls()
         self._check_spreads()
-        if not 0.0 < self.reliable_threshold <= 1.0:
-            raise ValueError(f"reliable_threshold must be above 0 and at most 1, got {self.reliable_threshold}")
+        for threshold in self.reliable_thresholds:
+            if not 0.0 < threshold <= 1.0:
+                raise ValueError(f"reliable_thresholds must be above 0 and at most 1, got {threshold}")
+        # Strictest tier first; a tier given twice runs once.
+        self.reliable_thresholds = sorted({float(t) for t in self.reliable_thresholds}, reverse=True)
         if not 1 <= self.exact_path_limit <= 16:
             raise ValueError("exact_path_limit must be between 1 and 16")
         if self.concurrency < 1:
@@ -622,13 +628,9 @@ class Settings:
         base = self.edge_probability.get(edge_kind, OPENGRAPH_EDGE_PROBABILITY.get(edge_kind, self.default_probability))
         return max([base, *targeted])
 
-    def is_reliable(self, edge_kind: str) -> bool:
-        return self.technique_probability(edge_kind) >= self.reliable_threshold
-
-    @property
-    def reliable_edges(self) -> list[str]:
-        """Traversable kinds a second search may use (see ``reliable_search``)."""
-        return [kind for kind in self.traversable_edges if self.is_reliable(kind)]
+    def reliable_kinds(self, threshold: float) -> list[str]:
+        """Traversable kinds a search of this tier may use (see ``reliable_search``)."""
+        return [kind for kind in self.traversable_edges if self.technique_probability(kind) >= threshold]
 
     def cost(self, edge_kind: str, target_kind: str | None = None) -> int:
         if target_kind:
@@ -690,6 +692,9 @@ def load_settings(path: str | Path | Iterable[str | Path] | None, **overrides: o
                 raw[key] = {**raw[key], **value}
             else:
                 raw[key] = value
+    if "reliable_threshold" in raw:  # older configurations: one tier
+        legacy = raw.pop("reliable_threshold")
+        raw.setdefault("reliable_thresholds", [legacy])
     if paths:
         edges = raw.pop("edges", None)
         targeted = raw.pop("targeted_edges", None)

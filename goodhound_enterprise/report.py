@@ -140,11 +140,13 @@ def _summary(r: AnalysisResult) -> list[tuple[str, str]]:
     if r.stitch_unavailable:
         rows.append(("Stitching", f"The backend rejected the stitching query: paths over {hops} hops are not included"))
     if r.reliable_searches:
+        tiers = " and ".join(f"{t:g}" for t in r.settings.reliable_thresholds)
         rows.append(
             (
                 "Start nodes also searched over reliable relationships",
-                f"{r.reliable_searches}: their shortest paths use a relationship below "
-                f"{r.settings.reliable_threshold:g} probability, so longer reliable paths were looked for too",
+                f"{r.reliable_search_starts} ({r.reliable_searches} searches): their shortest paths use a relationship "
+                f"below a reliability tier ({tiers}), so longer paths over the kinds at or above it were looked "
+                "for too",
             )
         )
     if r.reliable_search_failed:
@@ -419,6 +421,7 @@ def to_json(r: AnalysisResult) -> str:
         "stitch_unavailable": r.stitch_unavailable,
         "resumed_queries": r.resumed_queries,
         "reliable_searches": r.reliable_searches,
+        "reliable_search_start_nodes": r.reliable_search_starts,
         "reliable_search_failed": r.reliable_search_failed,
         "reliable_search_unavailable": r.reliable_search_unavailable,
         "sensitivity": {
@@ -443,7 +446,7 @@ def to_json(r: AnalysisResult) -> str:
             "opengraph": r.settings.opengraph,
             "dual_control_probability": r.settings.dual_control_probability,
             "reliable_search": r.settings.reliable_search,
-            "reliable_threshold": r.settings.reliable_threshold,
+            "reliable_thresholds": r.settings.reliable_thresholds,
             "shared_controls": r.settings.shared_controls,
             "plan_candidates": r.settings.plan_candidates,
         },

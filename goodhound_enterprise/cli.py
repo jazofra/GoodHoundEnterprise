@@ -42,6 +42,16 @@ def _kv(value: str) -> tuple[str, Any]:
         return key, raw
 
 
+def _thresholds(value: str) -> list[float]:
+    try:
+        tiers = [float(part) for part in value.split(",") if part.strip()]
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected probabilities separated by commas, got {value!r}") from None
+    if not tiers or not all(0.0 < t <= 1.0 for t in tiers):
+        raise argparse.ArgumentTypeError("each tier must be above 0 and at most 1")
+    return tiers
+
+
 def _count(minimum: int):
     def parse(value: str) -> int:
         try:
@@ -251,9 +261,12 @@ def _add_run_args(run: argparse.ArgumentParser, *, default_formats: str) -> None
         "(saves one query per such start node; longer, more likely paths are then missed)",
     )
     q.add_argument(
-        "--reliable-threshold",
-        type=float,
-        help="Technique probability (0-1) below which a relationship counts as unreliable (default 0.8)",
+        "--reliable-thresholds",
+        type=_thresholds,
+        metavar="P[,P]",
+        help="Reliability tiers (technique probabilities, 0-1): for each tier the shortest paths fall below, "
+        "search again over the kinds at or above it (default 0.8,0.6; the second finds paths with one "
+        "session theft among reliable hops)",
     )
     q.add_argument(
         "--sensitivity-trials",
@@ -415,7 +428,7 @@ def _settings(args: argparse.Namespace):
         dual_control_probability=args.dual_control_probability,
         all_shortest_paths=args.all_shortest_paths,
         reliable_search=args.reliable_search,
-        reliable_threshold=args.reliable_threshold,
+        reliable_thresholds=args.reliable_thresholds,
         sensitivity_trials=args.sensitivity_trials,
         sensitivity_spread=args.sensitivity_spread,
         plan_candidates=args.plan_candidates,

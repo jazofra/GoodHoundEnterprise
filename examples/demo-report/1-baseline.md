@@ -14,9 +14,9 @@
 | Exposure after the remediation plan | 0.0% after 4 fixes (see the plan) |
 | Start nodes with a path (total paths) | 9 |
 | History | First run for this tenant: baseline recorded |
-| Start nodes also searched over reliable relationships | 8: their shortest paths use a relationship below 0.8 probability, so longer reliable paths were looked for too |
+| Start nodes also searched over reliable relationships | 8 (9 searches): their shortest paths use a relationship below a reliability tier (0.8 and 0.6), so longer paths over the kinds at or above it were looked for too |
 | Calibration sensitivity | 100 trials, the odds of each relationship kind, of not being detected and of an aged session still working multiplied by e^N(0, 0.5) (about x1.6 either way). Rank Held = share of trials in which an item keeps its rank or a better one |
-| Queries sent | 68 |
+| Queries sent | 69 |
 
 ## Busiest paths
 | # | Starting Node | Users | % of Users | Hops | Paths | Path Prob. | Reach Prob. | Risk | Rank Held | Path |

@@ -75,7 +75,9 @@ If `allShortestPaths` is rejected, use `shortestPath` (one path per target).
 If those paths use an unreliable hop (probability below 0.8: CanRDP, CanPSRemote, ExecuteDCOM,
 HasSession, WriteSPN, relays, ADCS ESC9/10, CoerceToTGT), ask again with the reliable kinds only (drop
 those from the list) and combine both answers. A longer path of reliable ACL hops is often more likely
-than the shortest one, and `allShortestPaths` never returns it.
+than the shortest one, and `allShortestPaths` never returns it. If they use a hop below 0.6 (RDP,
+PSRemote, DCOM, WriteSPN, relays), also ask with the kinds at or above 0.6 (session theft allowed):
+reliable hops that end in one session theft can beat RDP plus a session theft.
 
 **Probabilities** (full table and reasoning in `docs/RISK_MODEL.md`). Each hop gets a success
 probability:

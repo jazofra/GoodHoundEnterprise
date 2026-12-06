@@ -18,7 +18,7 @@
 | % of paths seen before | 100.0% |
 | Paths no longer seen | 1 |
 | Exposure at previous run | 35.84% |
-| Start nodes also searched over reliable relationships | 7: their shortest paths use a relationship below 0.8 probability, so longer reliable paths were looked for too |
+| Start nodes also searched over reliable relationships | 7 (7 searches): their shortest paths use a relationship below a reliability tier (0.8 and 0.6), so longer paths over the kinds at or above it were looked for too |
 | Calibration sensitivity | 100 trials, the odds of each relationship kind, of not being detected and of an aged session still working multiplied by e^N(0, 0.5) (about x1.6 either way). Rank Held = share of trials in which an item keeps its rank or a better one |
 | Queries sent | 57 |
 
