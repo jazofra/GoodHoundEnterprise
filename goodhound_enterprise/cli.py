@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import __version__, history, report
+from . import __version__, calibration, history, report
 from .analysis import AnalysisResult, analyse
 from .backends.base import QueryError
 from .checkpoint import Checkpoint
@@ -138,6 +138,34 @@ def build_parser() -> argparse.ArgumentParser:
     _add_connection(disc, backends=False)
     disc.add_argument("--json", type=Path, help="Also write the catalogue to this file")
 
+    cal = sub.add_parser(
+        "calibrate",
+        help="Turn pentest or red-team results into calibrated probabilities (a TOML file for -c)",
+        description="Combine observed attempts and successes per relationship kind with the current "
+        "probabilities (Beta posterior) and write the result as a TOML file to layer on top of your "
+        "configuration: run -c config.toml -c calibrated.toml",
+    )
+    cal.add_argument(
+        "results",
+        type=Path,
+        help="CSV with columns kind,attempts,successes[,target_kind]. Detected actions: kind per_action_detection, "
+        "successes = detected",
+    )
+    cal.add_argument(
+        "-c",
+        "--config",
+        type=Path,
+        action="append",
+        help="The configuration the results update (repeatable, later files win). Default: built-in values",
+    )
+    cal.add_argument(
+        "--prior-weight",
+        type=float,
+        default=10.0,
+        help="How many attempts the current value is worth (default 10): lower trusts the results more",
+    )
+    cal.add_argument("-o", "--output", type=Path, help="Write the TOML here (default: print it to stdout)")
+
     logout = sub.add_parser("logout", help="Forget cached Hunter OAuth tokens for a tenant")
     logout.add_argument("-u", "--url", default=os.environ.get("BHE_URL"), required=os.environ.get("BHE_URL") is None)
     logout.add_argument("--token-dir", type=Path)
@@ -156,7 +184,13 @@ def _add_run_args(run: argparse.ArgumentParser, *, default_formats: str) -> None
     )
     o.add_argument("--sort", choices=("risk", "users", "hops", "probability"), default="risk")
     q = run.add_argument_group("Analysis")
-    q.add_argument("-c", "--config", type=Path, help="TOML file with edge costs and settings")
+    q.add_argument(
+        "-c",
+        "--config",
+        type=Path,
+        action="append",
+        help="TOML file with edge costs and settings. Repeatable: later files win (e.g. a calibrate output)",
+    )
     q.add_argument("--max-hops", type=int, help=f"Max path length (1-{HUNTER_MAX_HOPS}, Hunter limit)")
     q.add_argument("--target-label", help="Label of the target zone (default Tag_Tier_Zero)")
     q.add_argument(
@@ -492,6 +526,26 @@ async def cmd_discover(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_calibrate(args: argparse.Namespace) -> int:
+    settings = load_settings(args.config)
+    estimates = calibration.calibrate(calibration.read_results(args.results), settings, args.prior_weight)
+    calibration.apply(settings, estimates)  # fails here, not at the next run, if they conflict
+    rows = calibration.summary(estimates, args.prior_weight)
+    print(report._table(rows[0], rows[1:]), file=sys.stderr)
+    print(
+        f"Now = Beta posterior mean, with the current value worth {args.prior_weight:g} attempts. "
+        "Use the file after your configuration: run -c config.toml -c calibrated.toml",
+        file=sys.stderr,
+    )
+    toml = calibration.to_toml(estimates, args.results.name, args.prior_weight)
+    if args.output:
+        args.output.write_text(toml, encoding="utf-8")
+        print(f"Wrote {args.output}", file=sys.stderr)
+    else:
+        print(toml, end="")
+    return 0
+
+
 def cmd_logout(args: argparse.Namespace) -> int:
     from .backends.hunter import FileTokenStorage, default_token_dir, hunter_url
 
@@ -518,6 +572,8 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(cmd_fleet(args))
         if args.command == "discover":
             return asyncio.run(cmd_discover(args))
+        if args.command == "calibrate":
+            return cmd_calibrate(args)
         return cmd_logout(args)
     except (QueryError, UnsafeQueryError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)

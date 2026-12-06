@@ -134,9 +134,33 @@ Sample reports from the demo tenant are in [`examples/demo-report/`](examples/de
 `python examples/make_demo_reports.py` regenerates them with a fixed clock, so the numbers do not drift.
 `1-baseline.*` is the first run. `2-after-fix.*` is a second run after removing Domain Users'
 RDP right. In the baseline, the two links behind that path top the weakest links at 12.85
-points of exposure each. After the fix, exposure drops from 35.84% to 22.99%, exactly as
-predicted, and SQL01's session becomes the new top link because its users no longer have
-a fallback route.
+points of exposure each (Rank Held 91% and 96%). After the fix, exposure drops from 35.84% to
+22.99%, exactly as predicted, and SQL01's session becomes the new top link because its users no
+longer have a fallback route. Its Rank Held is only 71%: FINANCE's ESC1 template is close behind,
+so which of the two comes first depends on the calibration.
+
+### Calibrating the probabilities
+
+The technique probabilities are defaults. If a pentest or red team has tried techniques in your
+estate, write down the attempts and successes:
+
+```csv
+kind,attempts,successes,target_kind
+HasSession,16,6,
+CanRDP,6,4,
+GenericAll,3,2,Domain
+per_action_detection,40,6,
+```
+
+```bash
+goodhound-enterprise calibrate results.csv -c config.toml -o calibrated.toml
+goodhound-enterprise run -c config.toml -c calibrated.toml ...
+```
+
+Each value becomes the Beta posterior mean, with the current value worth 10 attempts
+(`--prior-weight`), and a 90% credible interval is printed next to it. Later `-c` files win, so the
+calibrated file layers on top of your configuration. See
+[docs/RISK_MODEL.md](docs/RISK_MODEL.md#calibrating-against-your-own-results).
 
 ## Options (mapped from GoodHound)
 
@@ -145,13 +169,14 @@ a fallback route.
 | `-s/-u/-p` Neo4j connection | `--url` + OAuth (Hunter), or `--backend rest` + `BHE_TOKEN_ID`/`BHE_TOKEN_KEY` |
 | `-o stdout\|csv\|md` | `-o stdout\|csv\|md\|html\|json` (repeatable) |
 | `-d`, `-r`, `--sort risk\|users\|hops`, `-q/-v/--debug` | Same |
-| `-sch` schema file (Cypher writes) | `-c config.toml`: edge costs, target label, limits (read-only) |
+| `-sch` schema file (Cypher writes) | `-c config.toml` (repeatable, later files win): edge costs, probabilities, target label, limits (read-only) |
 | `--db-skip`, `-sqlpath` | `--db-skip`, `--db` |
 | — | `--risk-model probability\|goodhound`, `--detection`, `--session-half-life`, `--sort probability` |
 | — | `--domain-sid`, `--max-hops` (≤10), `--target-label`, `--include-users`, `--reuse-suffixes`, `--no-stitch`, `--one-path-per-target`, `--no-reliable-search`, `--reliable-threshold`, `--sensitivity-trials`, `--sensitivity-spread`, `--concurrency`, `--rate-limit` |
 | — | `--opengraph CyberArk,MSSQL` (also traverse OpenGraph extension edges), `--dual-control-probability` |
 | — | `--target-objectid` (who can reach one object, instead of Tier Zero) |
 | — | `--resume`, `--checkpoint`, `--no-checkpoint` (continue an interrupted run) |
+| — | `calibrate results.csv` (probabilities from pentest or red-team results), `--prior-weight` |
 
 See [`examples/config.example.toml`](examples/config.example.toml) for the
 edge-cost model.
@@ -199,9 +224,11 @@ connection.
 
 ```
 goodhound_enterprise/
-  cli.py          run / fleet / discover / logout
+  cli.py          run / fleet / discover / calibrate / logout
   analysis.py     busiest paths, exposure, weakest links
   risk.py         attack graphs, path/reach probabilities, distinct-user exposure
+  sensitivity.py  Rank Held: rankings re-checked under varied calibrations
+  calibration.py  Beta-posterior probabilities from pentest / red-team results
   source.py       high-level graph questions → bounded Cypher, retries, rate limit
   cypher.py       query builders + assert_hunter_safe()
   graph.py        BloodHound unified-graph parsing, local cheapest-shortest path

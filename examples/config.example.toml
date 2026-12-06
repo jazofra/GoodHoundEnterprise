@@ -83,7 +83,9 @@ CanRDP = 0          # GoodHound's value; raise it if RDP is hard to abuse in you
 "GenericAll->Domain" = 2
 
 # Success probability per relationship kind (0-1), before session ageing and
-# detection. Unlisted kinds use default_probability (0.7).
+# detection. Unlisted kinds use default_probability (0.7). To set them from
+# pentest or red-team results: goodhound-enterprise calibrate results.csv -c this.toml
+# -o calibrated.toml, then run -c this.toml -c calibrated.toml (later files win).
 [edge_probability]
 HasSession = 0.6    # 0.3 if Credential Guard / Protected Users are everywhere
 CanRDP = 0.4        # non-admin RDP still needs local privilege escalation

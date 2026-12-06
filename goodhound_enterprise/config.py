@@ -583,20 +583,41 @@ class Settings:
         return self.max_hops * worst_edge + 1
 
 
-def load_settings(path: str | Path | None, **overrides: object) -> Settings:
-    """Build settings from an optional TOML file plus CLI overrides (non-None only)."""
+#: Tables that a later config file extends key by key instead of replacing.
+_MERGED_TABLES = ("edges", "targeted_edges", "edge_probability", "targeted_edge_probability", "shared_controls")
+
+
+def _read_config(path: str | Path) -> dict[str, Any]:
+    try:
+        with open(path, "rb") as fh:
+            raw = tomllib.load(fh)
+    except OSError as exc:
+        raise ValueError(f"Cannot read the config file {path}: {exc.strerror or exc}") from None
+    except tomllib.TOMLDecodeError as exc:
+        raise ValueError(f"The config file {path} is not valid TOML: {exc}") from None
+    for table in _MERGED_TABLES[:4]:
+        if table in raw and not isinstance(raw[table], dict):
+            raise ValueError(f"[{table}] must be a table of relationship kind = value")
+    return raw
+
+
+def load_settings(path: str | Path | Iterable[str | Path] | None, **overrides: object) -> Settings:
+    """Build settings from optional TOML files plus CLI overrides (non-None only).
+
+    With several files, later ones win: a top-level setting replaces the earlier value, and the
+    tables of relationship kinds (and of shared controls) are extended key by key. So a file written
+    by ``calibrate`` can be layered on top of the main configuration.
+    """
     data: dict[str, object] = {}
-    if path:
-        try:
-            with open(path, "rb") as fh:
-                raw = tomllib.load(fh)
-        except OSError as exc:
-            raise ValueError(f"Cannot read the config file {path}: {exc.strerror or exc}") from None
-        except tomllib.TOMLDecodeError as exc:
-            raise ValueError(f"The config file {path} is not valid TOML: {exc}") from None
-        for table in ("edges", "targeted_edges", "edge_probability", "targeted_edge_probability"):
-            if table in raw and not isinstance(raw[table], dict):
-                raise ValueError(f"[{table}] must be a table of relationship kind = value")
+    paths = [] if not path else [path] if isinstance(path, (str, Path)) else list(path)
+    raw: dict[str, Any] = {}
+    for layer in map(_read_config, paths):
+        for key, value in layer.items():
+            if key in _MERGED_TABLES and isinstance(value, dict) and isinstance(raw.get(key), dict):
+                raw[key] = {**raw[key], **value}
+            else:
+                raw[key] = value
+    if paths:
         edges = raw.pop("edges", None)
         targeted = raw.pop("targeted_edges", None)
         replace = bool(raw.pop("replace_default_edges", False))

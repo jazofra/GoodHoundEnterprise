@@ -148,8 +148,9 @@ this tenant. An item at 60% sits among near-equals, so its order says little.
 ## Default technique probabilities
 
 These are calibration defaults that reflect common attacker tradecraft, not measurements. Tune them to
-your environment, for example to pentest or red-team success rates, Credential Guard coverage, or LAPS
-rollout.
+your environment, for example to Credential Guard coverage or LAPS rollout, or
+[calibrate them](#calibrating-against-your-own-results) against pentest or red-team results. Rank Held
+(above) shows how much a ranking depends on them.
 
 | Probability | Relationships | Reasoning |
 |---|---|---|
@@ -176,6 +177,29 @@ CanRDP = 0.6                    # unpatched hosts, privesc is easy
 [targeted_edge_probability]
 "GenericAll->Domain" = 0.8      # cost depends on the target kind
 ```
+
+### Calibrating against your own results
+
+A pentest or red-team exercise that tried a technique *n* times and succeeded *s* times is evidence
+about it. `goodhound-enterprise calibrate results.csv` combines that evidence with the current value
+and writes the result as a TOML file to layer on top of your configuration
+(`run -c config.toml -c calibrated.toml`; later files win, key by key).
+
+- **The estimate.** The current value p₀ counts as `--prior-weight` attempts (default 10): a
+  Beta(w·p₀, w·(1 − p₀)) prior. The new value is the posterior mean, (w·p₀ + s) / (w + n). For
+  HasSession at 0.6, 6 successes in 16 attempts give (6 + 6) / 26 = **0.46**, with a 90% credible
+  interval of 0.31–0.62. A few attempts move a value a little; many let the data dominate. The
+  interval is printed next to each value, so a calibration resting on three attempts is visible as such.
+- **The CSV.** Columns `kind,attempts,successes` and optionally `target_kind` (which writes
+  `[targeted_edge_probability]`, e.g. `GenericAll->Domain`). Repeated rows add up.
+- **Detection is separate.** Count an action the SOC detected and stopped as an attempt of the
+  pseudo-kind `per_action_detection` (successes = detected), not as a failure of the technique.
+- **Checks.** Unknown kinds (typos), structural kinds and OpenGraph kinds whose extension is not enabled
+  are refused. If a calibrated value conflicts with the configuration, for example a probability above
+  its shared control's, the command fails rather than writing a file the next run would reject.
+- A calibrated configuration changes the settings fingerprint, so the next run starts a new trend
+  baseline. Rank Held still varies the calibrated values: a value from many attempts is better known
+  than the default spread assumes, so treat Rank Held as conservative after calibrating.
 
 ## Paths longer than 10 hops (stitching)
 
