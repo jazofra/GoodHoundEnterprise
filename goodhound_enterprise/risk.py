@@ -47,8 +47,9 @@ class GEdge:
     p: float
     cost: int
     last_seen: str | None = None
-    #: Shared conditions this edge also needs, as (name, probability): a CyberArk dual-control
-    #: approval for a safe, or a tenant-wide shared control such as Credential Guard. Every edge
+    #: Conditions this edge also needs, as (name, probability): a CyberArk dual-control approval
+    #: for a safe, a shared control such as Credential Guard (tenant-wide, per host or per
+    #: account), or its own detection and session-ageing events. Every edge
     #: with the same gate depends on the *same* event, so parallel routes through it are not
     #: independent: one approver won, or one control that fails, decides them all.
     gates: tuple[tuple[str, float], ...] = ()
@@ -566,9 +567,8 @@ class RiskContext:
             gates.append(approval)
         control = settings.shared_control(edge.kind)
         if control is not None:
-            name, q = control
-            p = min(1.0, p / q)
-            gates.append((f"shared-control-{name}", q))
+            p = min(1.0, p / control.probability)
+            gates.append((control.gate(source_objectid, target.objectid), control.probability))
         here = f"{source_objectid}|{edge.kind}|{target.objectid}"
         decay = settings.session_decay(edge.kind, edge.last_seen, self.now)
         if decay < 1.0:

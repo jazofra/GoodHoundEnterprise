@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .analysis import AnalysisResult
+from .config import CONTROL_SCOPE_TEXT
 
 FORMATS = ("stdout", "md", "csv", "html", "json")
 
@@ -95,10 +96,10 @@ def _summary(r: AnalysisResult) -> list[tuple[str, str]]:
         rows.append(("OpenGraph edges traversed", extensions))
     if _probability_model(r) and r.settings.shared_controls:
         controls = "; ".join(
-            f"{name} ({', '.join(c['kinds'])}): {float(c['probability']):g}"
+            f"{name} ({', '.join(c['kinds'])}; {CONTROL_SCOPE_TEXT[c.get('scope', 'tenant')]}): {float(c['probability']):g}"
             for name, c in sorted(r.settings.shared_controls.items())
         )
-        rows.append(("Shared controls (one tenant-wide event each)", controls))
+        rows.append(("Shared controls (one event each, in its scope)", controls))
     if r.skipped_start_nodes:
         rows.append(
             (

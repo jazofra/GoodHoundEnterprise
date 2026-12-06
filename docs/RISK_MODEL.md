@@ -334,12 +334,13 @@ chance than independence suggests. Declare such a control in the TOML file:
 ```toml
 [shared_controls.credential_guard]
 kinds = ["HasSession"]
-probability = 0.6      # chance the control does not stop these relationships, tenant-wide
+probability = 0.6      # chance the control does not stop these relationships
+scope = "tenant"       # tenant (default), source or target: see below
 description = "Credential Guard on Tier 1 servers"   # optional
 ```
 
-Each relationship of those kinds then needs two things: the control's tenant-wide event (probability
-`q`, shared by every such relationship), and its own event `p/q`. Its probability on its own is
+Each relationship of those kinds then needs two things: the control's event (probability `q`, shared
+by every such relationship in its scope), and its own event `p/q`. Its probability on its own is
 unchanged (`q × p/q = p`), so single paths, path probabilities and hop probabilities stay the same.
 What changes is alternatives: in the demo tenant, IT SUPPORT's two routes each end in a session theft.
 
@@ -347,6 +348,17 @@ What changes is alternatives: in the demo tenant, IT SUPPORT's two routes each e
 |---|---|
 | Independent (default) | 1 − (1 − 0.855 × 0.57)² = **0.737** |
 | `credential_guard` at 0.6 | 0.6 × (1 − (1 − 0.855 × 0.95)²) = **0.58** |
+
+**Scope.** A control is not always one switch for the whole tenant. `scope` says what shares one event:
+
+| `scope` | One event per | Example | IT SUPPORT (two hosts, one admin) |
+|---|---|---|---|
+| `tenant` (default) | tenant | a policy that is on or off everywhere | 0.58 |
+| `source` | source object of the relationship | Credential Guard, which works or not per host, for HasSession | 0.737 (two hosts: independent) |
+| `target` | target object | Protected Users membership, per account, for HasSession | 0.58 (one account) |
+
+With `source` or `target`, routes through different hosts or accounts are independent again, and only
+routes through the same one are correlated.
 
 - **Choosing `q`.** It must be at least the technique probability of every kind it covers (and of every
   targeted probability for them): the control can explain part of a relationship's chance, never more
@@ -356,7 +368,8 @@ What changes is alternatives: in the demo tenant, IT SUPPORT's two routes each e
   controlled. OpenGraph kinds are accepted once their extension is enabled.
 - **Paths.** A path through two hops of one control wins it once, so its probability is shown with the
   control counted once. The most likely path is still chosen hop by hop.
-- **Sensitivity.** Each control is varied as a family of its own in the Rank Held trials.
+- **Sensitivity.** Each control is varied as a family of its own in the Rank Held trials, whatever its
+  scope (every host's event moves together).
 - Controls are part of the settings fingerprint: adding one starts a new trend baseline.
 
 Controls lower reach only for start nodes with several routes through them, and exposure through

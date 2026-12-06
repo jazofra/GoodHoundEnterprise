@@ -108,11 +108,14 @@ CanRDP = 0.4        # non-admin RDP still needs local privilege escalation
 [probability_spread]
 # HasSession = 0.4
 
-# Correlated defences: one tenant-wide control decides every relationship of these
-# kinds at once, so alternative routes through it are not independent. probability
-# = chance the control does NOT stop them; at least each kind's probability above.
-# Each relationship keeps its own probability. See docs/RISK_MODEL.md.
+# Correlated defences: one control decides every relationship of these kinds at once,
+# so alternative routes through it are not independent. probability = chance the
+# control does NOT stop them; at least each kind's probability above. scope = tenant
+# (one event), source (one per source object, e.g. per host) or target (one per target
+# object, e.g. per account). Each relationship keeps its own probability. See
+# docs/RISK_MODEL.md.
 # [shared_controls.credential_guard]
 # kinds = ["HasSession"]
 # probability = 0.6
+# scope = "source"
 # description = "Credential Guard on Tier 1 servers"

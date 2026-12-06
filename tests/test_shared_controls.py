@@ -7,7 +7,7 @@ import pytest
 from goodhound_enterprise import report
 from goodhound_enterprise.analysis import analyse
 from goodhound_enterprise.backends.demo import DemoExecutor, build_demo_graph
-from goodhound_enterprise.config import Settings, load_settings
+from goodhound_enterprise.config import Settings, SharedControl, load_settings
 from goodhound_enterprise.graph import Node
 from goodhound_enterprise.risk import AttackGraph, GEdge
 from goodhound_enterprise.source import CypherGraphSource
@@ -55,6 +55,32 @@ async def test_monte_carlo_agrees():
     assert sampled["IT SUPPORT"].reach == pytest.approx(exact.reach, abs=0.015)
 
 
+async def test_scope_decides_which_routes_share_the_control():
+    """IT SUPPORT's two routes steal ADM.JSMITH's session on two different hosts."""
+    tenant = by_start(await run(shared_controls=CREDENTIAL_GUARD))["IT SUPPORT"].reach
+    independent = by_start(await run())["IT SUPPORT"].reach
+
+    def scoped(scope):
+        return {"credential_guard": {**CREDENTIAL_GUARD["credential_guard"], "scope": scope}}
+
+    # Credential Guard is per host: two hosts, two events, independent again.
+    per_host = await run(shared_controls=scoped("source"))
+    assert by_start(per_host)["IT SUPPORT"].reach == pytest.approx(independent)
+    # Protected Users is per account: one account, one event, as correlated as a tenant-wide control.
+    per_account = await run(shared_controls=scoped("target"))
+    assert by_start(per_account)["IT SUPPORT"].reach == pytest.approx(tenant)
+    # Varied as one family whatever the scope.
+    families = {f for r in per_host.all_paths for f in r.graph.event_families}
+    assert "shared-control-credential_guard" in families
+    summary = dict(report._summary(per_host))["Shared controls (one event each, in its scope)"]
+    assert summary == "credential_guard (HasSession; per source object): 0.6"
+    control = SharedControl("cg", 0.6, "target")
+    assert (control.gate("a", "b"), SharedControl("cg", 0.6).gate("a", "b")) == (
+        "shared-control-cg:b",
+        "shared-control-cg",
+    )
+
+
 def node(oid, tier_zero=False):
     return Node(oid, oid, oid, "Computer", ("Computer",), tier_zero, {})
 
@@ -100,6 +126,7 @@ def test_validation(tmp_path):
         ({"bad name": {"kinds": ["HasSession"], "probability": 0.6}}, "in the name"),
         ({**control(), "d": {"kinds": ["HasSession"], "probability": 0.7}}, "in two shared controls"),
         ({"c": ["HasSession"]}, "must be a table"),
+        (control(scope="host"), "scope must be one of tenant, source, target"),
     ]
     for controls, message in cases:
         with pytest.raises(ValueError, match=message):
@@ -113,23 +140,26 @@ def test_validation(tmp_path):
         controls = {"pam": {"kinds": ["CyberArk_HasAccessTo"], "probability": q}}
         return Settings(opengraph=["CyberArk"], shared_controls=controls)
 
-    assert pam(0.9).shared_control("CyberArk_HasAccessTo") == ("pam", 0.9)
+    assert pam(0.9).shared_control("CyberArk_HasAccessTo") == SharedControl("pam", 0.9, "tenant")
     with pytest.raises(ValueError, match="technique probability 0.9"):
         pam(0.8)
 
     config = tmp_path / "c.toml"
     config.write_text(
         '[shared_controls.credential_guard]\nkinds = ["HasSession"]\nprobability = 0.6\n'
-        'description = "Credential Guard on every server"\n'
+        'description = "Credential Guard on every server"\nscope = "source"\n'
     )
     loaded = load_settings(config)
-    assert loaded.shared_control("HasSession") == ("credential_guard", 0.6) and loaded.shared_control("AdminTo") is None
+    assert loaded.shared_control("HasSession") == SharedControl("credential_guard", 0.6, "source")
+    assert loaded.shared_control("AdminTo") is None
     assert loaded.fingerprint() != Settings().fingerprint()
 
 
 async def test_report_shows_the_controls():
     result = await run(shared_controls=CREDENTIAL_GUARD)
     summary = dict(report._summary(result))
-    assert summary["Shared controls (one tenant-wide event each)"] == "credential_guard (HasSession): 0.6"
+    assert (
+        summary["Shared controls (one event each, in its scope)"] == "credential_guard (HasSession; tenant-wide): 0.6"
+    )
     assert json.loads(report.to_json(result))["settings"]["shared_controls"] == CREDENTIAL_GUARD
     assert "Shared controls" not in dict(report._summary(await run()))

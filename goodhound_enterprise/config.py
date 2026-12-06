@@ -224,6 +224,38 @@ RISK_MODELS = ("probability", "goodhound")
 DETECTION_FAMILY = "per_action_detection"
 AGEING_FAMILY = "session_ageing"
 
+#: How far one shared control reaches: one event for the whole tenant, one per source object of the
+#: relationships it covers (a host, for session theft), or one per target object (an account).
+CONTROL_SCOPES = ("tenant", "source", "target")
+CONTROL_SCOPE_TEXT = {"tenant": "tenant-wide", "source": "per source object", "target": "per target object"}
+
+
+@dataclass(frozen=True)
+class SharedControl:
+    """A correlated defence (``[shared_controls.NAME]``): see ``Settings.shared_controls``."""
+
+    name: str
+    probability: float  # chance the control does not stop the relationships it covers
+    scope: str = "tenant"
+
+    @property
+    def family(self) -> str:
+        """Gate family: the name of the tenant-wide event, and what the sensitivity check varies."""
+        return f"shared-control-{self.name}"
+
+    def gate(self, source_objectid: str, target_objectid: str) -> str:
+        """The event one relationship needs: shared by every relationship in the same scope."""
+        if self.scope == "source":
+            return f"{self.family}:{source_objectid}"
+        if self.scope == "target":
+            return f"{self.family}:{target_objectid}"
+        return self.family
+
+    @property
+    def scope_text(self) -> str:
+        return CONTROL_SCOPE_TEXT[self.scope]
+
+
 # Simple settings by type, so a wrong type in the TOML file is reported by name.
 _INT_SETTINGS = (
     "default_cost",
@@ -389,10 +421,11 @@ class Settings:
     #: many candidate fixes exactly, the most promising first, and takes the best. Scoring takes
     #: distinct-user counts, so this caps the plan's queries. 0 turns the plan off.
     plan_candidates: int = 15
-    #: Correlated defences: name -> {"kinds": [...], "probability": q}. One tenant-wide control (for
-    #: example Credential Guard for HasSession) decides every relationship of those kinds at once:
-    #: q is the chance it does not stop them. Each such relationship keeps its probability p (it
-    #: becomes q x p/q), but alternative routes through the same control are no longer independent.
+    #: Correlated defences: name -> {"kinds": [...], "probability": q, "scope": ...}. One control (for
+    #: example Credential Guard for HasSession) decides every relationship of those kinds in its scope
+    #: at once (the tenant, each source object or each target object): q is the chance it does not stop
+    #: them. Each such relationship keeps its probability p (it becomes q x p/q), but alternative routes
+    #: through the same control event are no longer independent.
     shared_controls: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def _check_types(self) -> None:
@@ -423,7 +456,7 @@ class Settings:
             where = f"[shared_controls.{name}]"
             if not isinstance(control, dict):
                 raise ValueError(f"{where} must be a table with kinds and probability")
-            unknown = set(control) - {"kinds", "probability", "description"}
+            unknown = set(control) - {"kinds", "probability", "description", "scope"}
             if unknown:
                 raise ValueError(f"{where}: unknown key(s) {', '.join(sorted(unknown))}")
             kinds = control.get("kinds")
@@ -433,6 +466,10 @@ class Settings:
                 raise ValueError(f"{where} probability must be a number, got {control.get('probability')!r}")
             if not isinstance(control.get("description", ""), str):
                 raise ValueError(f"{where} description must be text")
+            if control.get("scope", "tenant") not in CONTROL_SCOPES:
+                raise ValueError(
+                    f"{where} scope must be one of {', '.join(CONTROL_SCOPES)}, got {control.get('scope')!r}"
+                )
         tables = {
             "edges": self.edge_costs,
             "targeted_edges": self.targeted_costs,
@@ -494,8 +531,8 @@ class Settings:
             if getattr(self, name) < 1:
                 raise ValueError(f"{name} must be at least 1")
 
-    def _check_shared_controls(self) -> dict[str, tuple[str, float]]:
-        by_kind: dict[str, tuple[str, float]] = {}
+    def _check_shared_controls(self) -> dict[str, SharedControl]:
+        by_kind: dict[str, SharedControl] = {}
         for name, control in self.shared_controls.items():
             where = f"[shared_controls.{name}]"
             if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
@@ -505,7 +542,7 @@ class Settings:
                 raise ValueError(f"{where} probability must be above 0 and at most 1, got {q}")
             for kind in control["kinds"]:
                 if kind in by_kind:
-                    raise ValueError(f"{kind} is in two shared controls ({by_kind[kind][0]} and {name})")
+                    raise ValueError(f"{kind} is in two shared controls ({by_kind[kind].name} and {name})")
                 if kind in self.structural_edges:
                     raise ValueError(f"{where}: {kind} is structural (no attacker action), so no control applies")
                 opengraph = any(kind.startswith(f"{prefix.rstrip('_')}_") for prefix in self.opengraph if prefix)
@@ -517,7 +554,7 @@ class Settings:
                         f"{where} probability {q} is below {kind}'s technique probability {technique}: the control "
                         "can only explain part of a relationship's chance, so it must be at least that"
                     )
-                by_kind[kind] = (name, q)
+                by_kind[kind] = SharedControl(name, q, str(control.get("scope", "tenant")))
         return by_kind
 
     def _check_spreads(self) -> None:
@@ -544,8 +581,8 @@ class Settings:
         """Log-odds spread of one family in the sensitivity trials."""
         return float(self.probability_spread.get(family, self.sensitivity_spread))
 
-    def shared_control(self, edge_kind: str) -> tuple[str, float] | None:
-        """(name, probability) of the shared control that also decides this relationship kind, if any."""
+    def shared_control(self, edge_kind: str) -> SharedControl | None:
+        """The shared control that also decides this relationship kind, if any."""
         return self._control_by_kind.get(edge_kind)
 
     def fingerprint(self) -> str:
