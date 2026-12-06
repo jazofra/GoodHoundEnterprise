@@ -10,13 +10,13 @@
 | Enabled non-Tier Zero users | 386 |
 | Non-Tier Zero users with a path | 386 |
 | % of enabled non-Tier Zero users with a path | 100.0% |
-| Probability-weighted exposure | 35.84% |
+| Probability-weighted exposure | 38.97% |
 | Exposure after the remediation plan | 0.0% after 4 fixes (see the plan) |
 | Start nodes with a path (total paths) | 9 |
 | History | First run for this tenant: baseline recorded |
 | Start nodes also searched over reliable relationships | 8 (9 searches): their shortest paths use a relationship below a reliability tier (0.8 and 0.6), so longer paths over the kinds at or above it were looked for too |
 | Calibration sensitivity | 100 trials, the odds of each relationship kind, of not being detected and of an aged session still working multiplied by e^N(0, 0.5) (about x1.6 either way). Rank Held = share of trials in which an item keeps its rank or a better one |
-| Queries sent | 69 |
+| Queries sent | 60 |
 
 ## Busiest paths
 | # | Starting Node | Users | % of Users | Hops | Paths | Path Prob. | Reach Prob. | Risk | Rank Held | Path |
@@ -40,18 +40,18 @@ _Risk = reach probability x users in the starting node / all enabled non-Tier Ze
 ## The weakest links
 | # | Weakest Link | Start Nodes | Users (distinct) | Exposure Removed | Rank Held | Suggested Action |
 |---|---|---|---|---|---|---|
-| 1 | APP01.CONTOSO.LOCAL - HasSession -> ADM.KLEE@CONTOSO.LOCAL | 1 | 386 | 12.85 pts | 92% | Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions). |
-| 2 | DOMAIN USERS@CONTOSO.LOCAL - CanRDP -> APP01.CONTOSO.LOCAL | 1 | 386 | 12.85 pts | 96% | Restrict Remote Desktop Users / RDP logon rights. |
-| 3 | FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL | 1 | 38 | 6.37 pts | 62% | Fix the vulnerable certificate template (ESC1). |
-| 4 | SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL | 6 | 109 | 6.03 pts | 100% | Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions). |
-| 5 | SQL ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL | 3 | 69 | 3.45 pts | 67% | Remove local admin rights; use LAPS and least privilege. |
+| 1 | APP01.CONTOSO.LOCAL - HasSession -> ADM.KLEE@CONTOSO.LOCAL | 9 | 386 | 15.98 pts | 95% | Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions). |
+| 2 | DOMAIN USERS@CONTOSO.LOCAL - CanRDP -> APP01.CONTOSO.LOCAL | 9 | 386 | 15.98 pts | 98% | Restrict Remote Desktop Users / RDP logon rights. |
+| 3 | SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL | 6 | 109 | 7.71 pts | 75% | Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions). |
+| 4 | FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL | 1 | 38 | 6.67 pts | 78% | Fix the vulnerable certificate template (ESC1). |
+| 5 | SQL ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL | 3 | 69 | 5.67 pts | 100% | Remove local admin rights; use LAPS and least privilege. |
 
-_Exposure removed = how far probability-weighted exposure drops if only this relationship is removed, counting each user once at their best remaining path. Users = distinct users whose risk depends on it. * = estimate._
+_Exposure removed = how far probability-weighted exposure drops if only this relationship is removed, counting each user once, with every route they still have. Users = distinct users whose risk depends on it. * = estimate._
 
 ## Remediation plan
 | Step | Fix | Exposure Removed | Exposure After | Suggested Action |
 |---|---|---|---|---|
-| 1 | APP01.CONTOSO.LOCAL - HasSession -> ADM.KLEE@CONTOSO.LOCAL | 12.85 pts | 22.99% | Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions). |
+| 1 | APP01.CONTOSO.LOCAL - HasSession -> ADM.KLEE@CONTOSO.LOCAL | 15.98 pts | 22.99% | Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions). |
 | 2 | SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL | 9.73 pts | 13.26% | Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions). |
 | 3 | FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL | 8.42 pts | 4.84% | Fix the vulnerable certificate template (ESC1). |
 | 4 | WORKSTATION ADMINS@CONTOSO.LOCAL - AdminTo -> WS-ADMIN01.CONTOSO.LOCAL | 4.84 pts | 0.00% | Remove local admin rights; use LAPS and least privilege. |

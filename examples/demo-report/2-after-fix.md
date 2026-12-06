@@ -17,7 +17,7 @@
 | New paths since last run | 0 |
 | % of paths seen before | 100.0% |
 | Paths no longer seen | 1 |
-| Exposure at previous run | 35.84% |
+| Exposure at previous run | 38.97% |
 | Start nodes also searched over reliable relationships | 7 (7 searches): their shortest paths use a relationship below a reliability tier (0.8 and 0.6), so longer paths over the kinds at or above it were looked for too |
 | Calibration sensitivity | 100 trials, the odds of each relationship kind, of not being detected and of an aged session still working multiplied by e^N(0, 0.5) (about x1.6 either way). Rank Held = share of trials in which an item keeps its rank or a better one |
 | Queries sent | 57 |
@@ -50,7 +50,7 @@ _Risk = reach probability x users in the starting node / all enabled non-Tier Ze
 | 4 | DEVELOPERS@CONTOSO.LOCAL - GenericWrite -> SQL ADMINS@CONTOSO.LOCAL | 2 | 68 | 7.03 pts | 100% | Remove the write ACE. |
 | 5 | SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL | 3 | 40 | 2.58 pts | 50% | Remove local admin rights; use LAPS and least privilege. |
 
-_Exposure removed = how far probability-weighted exposure drops if only this relationship is removed, counting each user once at their best remaining path. Users = distinct users whose risk depends on it. * = estimate._
+_Exposure removed = how far probability-weighted exposure drops if only this relationship is removed, counting each user once, with every route they still have. Users = distinct users whose risk depends on it. * = estimate._
 
 ## Remediation plan
 | Step | Fix | Exposure Removed | Exposure After | Suggested Action |

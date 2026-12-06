@@ -298,7 +298,7 @@ def _weak_note(r: AnalysisResult) -> str:
     if _probability_model(r):
         return (
             "Exposure removed = how far probability-weighted exposure drops if only this relationship is removed, "
-            "counting each user once at their best remaining path. Users = distinct users whose risk depends on it. "
+            "counting each user once, with every route they still have. Users = distinct users whose risk depends on it. "
             "* = estimate."
         )
     return (

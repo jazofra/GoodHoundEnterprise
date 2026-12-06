@@ -26,10 +26,11 @@ from __future__ import annotations
 
 import heapq
 import math
+import operator
 import random
 import zlib
 from collections import defaultdict
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, KeysView, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -108,7 +109,9 @@ class AttackGraph:
         # check reuse them, so every estimate for this graph comes from the same draws.
         self._samples: list[int] | None = None
         self._hits: dict[int, int] = {}
-        self._sample_groups: list[tuple[dict[str, int], int]] | None = None
+        #: Samples grouped by their event count in each family of ``_group_families`` (in that order).
+        self._sample_groups: list[tuple[tuple[int, ...], int]] | None = None
+        self._group_families: tuple[str, ...] = ()
         self._weight_cache: tuple[Mapping[str, float], int, list[float], float] | None = None
         self._effects: dict[tuple[int, int, int], tuple[float, dict[EdgeKey, float]]] = {}
         #: Edge indices of each relationship (one, unless the same key was passed twice).
@@ -169,8 +172,14 @@ class AttackGraph:
         return None if node is None else AttackGraph.from_edges(node, self.nodes, self.edges)
 
     @property
-    def keys(self) -> set[EdgeKey]:
-        return set(self._by_key)
+    def keys(self) -> KeysView[EdgeKey]:
+        return self._by_key.keys()
+
+    @property
+    def shared_gates(self) -> set[str]:
+        """Gates more than one relationship can share (controls, approvals), not detection or ageing."""
+        private = (f"{DETECTION_FAMILY}:", f"{AGEING_FAMILY}:")
+        return {g for e in self.edges for g, _ in e.gates if not g.startswith(private)}
 
     def hop(self, key: EdgeKey) -> Hop:
         """One relationship of this graph as a hop (its probability on its own, gates included)."""
@@ -291,7 +300,8 @@ class AttackGraph:
         if cached is not None and cached[0] is shift and cached[1] == samples:
             return cached[2], cached[3]
         groups = self._groups(samples)
-        weights = [math.exp(sum(shift.get(f, 0.0) * n for f, n in counts.items())) for counts, _ in groups]
+        shifts = [shift.get(f, 0.0) for f in self._group_families]
+        weights = [math.exp(sum(map(operator.mul, shifts, counts))) for counts, _ in groups]
         den = sum(w * members.bit_count() for w, (_, members) in zip(weights, groups, strict=True))
         self._weight_cache = (shift, samples, weights, den)
         return weights, den
@@ -412,19 +422,133 @@ class AttackGraph:
                     stack.append(self.edges[i].dst)
         return None
 
-    def _groups(self, samples: int) -> list[tuple[dict[str, int], int]]:
+    def _groups(self, samples: int) -> list[tuple[tuple[int, ...], int]]:
         """Samples grouped by how many events of each family happened in them (importance weights)."""
         draws = self._draws(samples)
         if self._sample_groups is None:
             family_masks: dict[str, int] = defaultdict(int)
             for j, family in enumerate(self.event_families):
                 family_masks[family] |= 1 << j
-            grouped: dict[tuple[tuple[str, int], ...], int] = defaultdict(int)
+            self._group_families = tuple(sorted(family_masks))
+            masks = [family_masks[f] for f in self._group_families]
+            grouped: dict[tuple[int, ...], int] = defaultdict(int)
             for s, events in enumerate(draws):
-                counts = tuple((f, (events & m).bit_count()) for f, m in sorted(family_masks.items()))
-                grouped[counts] |= 1 << s
-            self._sample_groups = [(dict(counts), members) for counts, members in grouped.items()]
+                grouped[tuple((events & m).bit_count() for m in masks)] |= 1 << s
+            self._sample_groups = list(grouped.items())
         return self._sample_groups
+
+
+#: What the reach of each exposure view is cached by in a sensitivity trial: (graph id, removed key).
+ShiftCache = dict[tuple[int, EdgeKey | None], float]
+
+
+class Combined:
+    """What a member of a start node can use: its own attack graph and the universal groups' graphs.
+
+    Every user is also in Domain Users (and any other group nearly everyone is in), so a member of a
+    group has that group's routes *and* those. Graphs that share a node other than Tier Zero, or a
+    gate (a shared control, an approval), are joined into one attack graph from a virtual member, which
+    also follows mixed routes through the shared node. Graphs that share nothing are independent:
+    reach = 1 - prod(1 - reach of each). Independent graphs stay the same objects, so their caches
+    (Monte Carlo draws, removal effects) serve every start node that combines them.
+
+    It answers ``reach``, ``removal_effects``, ``shifted_reach`` and ``hop`` like an ``AttackGraph``.
+    """
+
+    def __init__(self, own: AttackGraph, universal: Sequence[AttackGraph]) -> None:
+        self.own = own
+        parts: list[list[AttackGraph]] = []
+        for graph in [own, *(u for u in universal if u is not own)]:
+            touching = [part for part in parts if any(_overlap(graph, other) for other in part)]
+            parts = [part for part in parts if all(part is not t for t in touching)]
+            parts.append([graph, *(g for part in touching for g in part)])
+        self.components = [part[0] if len(part) == 1 else _join(own, part) for part in parts]
+        self._virtual = {c.start.objectid for c in self.components if c.start.objectid.startswith(_MEMBER)}
+        self._keys = frozenset(k for c in self.components for k in c.keys if k[0] not in self._virtual)
+
+    @property
+    def keys(self) -> frozenset[EdgeKey]:
+        return self._keys
+
+    @property
+    def event_families(self) -> list[str]:
+        return [f for c in self.components for f in c.event_families]
+
+    def hop(self, key: EdgeKey) -> Hop:
+        return next(c.hop(key) for c in self.components if key in c.keys)
+
+    def reach(self, settings: Settings, exclude: Iterable[EdgeKey] = ()) -> float:
+        exclude = list(exclude)
+        return _any_of(c.reach(settings, exclude).probability for c in self.components)
+
+    def removal_effects(
+        self, settings: Settings, exclude: Iterable[EdgeKey] = ()
+    ) -> tuple[float, dict[EdgeKey, float]]:
+        exclude = list(exclude)
+        results = [c.removal_effects(settings, exclude) for c in self.components]
+        now = _any_of(r for r, _ in results)
+        effects: dict[EdgeKey, float] = {}
+        for i, (_, part) in enumerate(results):
+            rest = _any_of(r for j, (r, _) in enumerate(results) if j != i)
+            for key, reduced in part.items():
+                if key[0] not in self._virtual:
+                    effects[key] = 1.0 - (1.0 - reduced) * (1.0 - rest)
+        return now, effects
+
+    def shifted_reach(
+        self,
+        settings: Settings,
+        shift: Mapping[str, float],
+        exclude: Iterable[EdgeKey] = (),
+        cache: ShiftCache | None = None,
+    ) -> float:
+        """``AttackGraph.shifted_reach`` of the combination; ``cache`` keeps each graph's value for one
+        trial, so a universal group's graph is computed once for every start node that combines it."""
+        exclude = list(exclude)
+        removed = exclude[0] if len(exclude) == 1 else None
+        values = []
+        for c in self.components:
+            key = (id(c), removed if removed is None or removed in c.keys else None)
+            if cache is not None and len(exclude) <= 1 and key in cache:
+                values.append(cache[key])
+                continue
+            value = c.shifted_reach(settings, shift, exclude)
+            if cache is not None and len(exclude) <= 1:
+                cache[key] = value
+            values.append(value)
+        return _any_of(values)
+
+
+_MEMBER = "member-of:"
+
+
+def _any_of(probabilities: Iterable[float]) -> float:
+    """P(at least one of independent events)."""
+    none = 1.0
+    for p in probabilities:
+        none *= 1.0 - p
+    return 1.0 - none
+
+
+def _overlap(a: AttackGraph, b: AttackGraph) -> bool:
+    shared = a.nodes.keys() & b.nodes.keys()
+    if any(not a.nodes[oid].tier_zero for oid in shared):
+        return True
+    return bool(a.shared_gates & b.shared_gates)
+
+
+def _join(own: AttackGraph, graphs: Sequence[AttackGraph]) -> AttackGraph:
+    """One attack graph from a virtual member of every graph's start node."""
+    oid = f"{_MEMBER}{own.start.objectid}"
+    member = Node(oid, oid, f"a member of {own.start.display}", "User", ("User",), False, {})
+    nodes: dict[str, Node] = {oid: member}
+    edges = [GEdge(oid, g.start.objectid, "MemberOf", 1.0, 0) for g in graphs]
+    for g in graphs:
+        nodes.update(g.nodes)
+        edges.extend(g.edges)
+    joined = AttackGraph.from_edges(member, nodes, edges)
+    assert joined is not None  # every part reaches Tier Zero
+    return joined
 
 
 #: Turns one relationship (source objectid, edge, target node) into a scored ``GEdge``.
@@ -595,7 +719,8 @@ async def distinct_exposure(
     count_users: CountUsers,
     max_levels: int,
 ) -> tuple[float | None, bool]:
-    """Expected % of users whose compromise reaches Tier Zero (each user once, at their best group).
+    """Expected % of users whose compromise reaches Tier Zero (each user once, at their best group's
+    reach: the member reach, with the universal groups' routes, when the caller passes that).
 
     Uses E = sum over levels L of |users with best probability >= L| x (L - next level), with one
     distinct-user count per level. Returns (exposure %, is_estimate); None when counting failed.

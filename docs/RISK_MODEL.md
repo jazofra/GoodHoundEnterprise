@@ -71,10 +71,10 @@ targeted probability for any target kind, reaches the threshold.
   and neither can the first search (it is longer).
 
 - **What it fixes.** Adding a 3-hop ACL detour (Domain Users → GenericWrite → a service account in a
-  group with GenericAll on a Tier Zero admin) to the demo tenant takes the true exposure from 36.9% to
-  79.6%. Without this search the tool reports 37.1% and ranks Domain Users' RDP right first; fixing it
-  would remove 5 points, not the 13 promised. With it, the tool reports 79.6% and ranks the detour's
-  GenericAll first, which is what removing a link over every path confirms.
+  group with GenericAll on a Tier Zero admin) to the demo tenant takes the true exposure from 40.1% to
+  83.9%. Without this search the tool reports 40.2% and ranks Domain Users' RDP route first; fixing it
+  would remove 4.5 points, not the 16.5 promised. With it, the tool reports 83.9% and ranks the
+  detour's GenericAll first (43.9 points), which is what removing a link over every path confirms.
 - **Cost.** One query per tier and start node whose shortest paths fall below it: 9 queries for 8 of
   the demo's 11 groups (only Domain Users' RDP path is below 0.6). Start nodes whose paths are all
   reliable, or that have no path, need none, and tiers that would allow the same kinds run once.
@@ -93,13 +93,23 @@ targeted probability for any target kind, reaches the threshold.
 percentage of all users whose compromise reaches Tier Zero **through this start node**.
 
 **5. Exposure (tenant headline)** = the expected percentage of enabled non-Tier Zero users whose
-compromise leads to Tier Zero. Each user counts **once**, at the best reach among the groups they belong
-to, including nested membership:
+compromise leads to Tier Zero. Each user counts **once**. A user has their groups' routes *and* the
+routes everyone has: every user is also in Domain Users, and in any other group that holds at least 99%
+of the users (a *universal* group). So a member of FINANCE can use FINANCE's routes and Domain Users',
+and their **member reach** is the probability that at least one of them works:
 
 ```
-exposure = 100/N × Σ over users of  max over their groups g of reach(g)
-         = 100/N × Σ over levels L of  |users whose best reach ≥ L| × (L − next level)
+member reach(g) = P(a route of g, or of a universal group, works)
+exposure = 100/N × Σ over users of  max over their groups g (nested included) of member reach(g)
+         = 100/N × Σ over levels L of  |users whose best member reach ≥ L| × (L − next level)
 ```
+
+When g's attack graph and the universal groups' share nothing but Tier Zero, they are independent:
+`member reach = 1 − (1 − reach(g)) × (1 − reach(Domain Users))`. When they share a node, or a gate such
+as a shared control or an approval, they are joined into one attack graph from a virtual member of all
+of them. A route that starts in one and finishes in the other then counts too, and a relationship both
+use is not counted twice. Risk (4) keeps the start node's own reach, because it is about the routes
+through that start node.
 
 The second form needs one distinct-user count per distinct reach level: a single `count(DISTINCT u)`
 query over the groups at or above that level. So nested and overlapping groups are never double counted.
@@ -156,8 +166,8 @@ this tenant. An item at 60% sits among near-equals, so its order says little.
   is left out: user counts and hop counts do not depend on the probabilities.
 - **Weakest links** are an estimate. The exact score counts distinct users, which would take new queries
   for each calibration. Instead, each link's exact score is rescaled by how much a group-level estimate of
-  it changes in the trial. That estimate treats the reach of near-universal groups (Domain Users) as a
-  floor under every user's. On the demo tenant, rerunning the full analysis under each calibration (with
+  it changes in the trial. That estimate uses each start node's member reach and counts the users
+  with only the universal groups' routes once. On the demo tenant, rerunning the full analysis under each calibration (with
   the same technique and detection odds) gives the same Rank Held for both tables
   (`tests/test_sensitivity.py` checks it within 5 points). The links
   compared are the 2 × `--results` with an exact score.
@@ -168,22 +178,26 @@ this tenant. An item at 60% sits among near-equals, so its order says little.
 
 ## Worked example (demo tenant, sessions treated as fresh)
 
-| Start node | Most likely path | Path prob. | Visible paths | Reach | Users | Risk |
-|---|---|---|---|---|---|---|
-| DOMAIN USERS | CanRDP → HasSession | 0.38 × 0.57 = **0.217** | 1 | 0.217 | 386 | 21.7 |
-| FINANCE | ADCSESC1 | **0.855** | 1 | 0.855 | 38 | 8.4 |
-| IT SUPPORT | MemberOf → AdminTo → HasSession | 1 × 0.855 × 0.57 = **0.487** | 2 | 1 − (1 − 0.487)² = **0.737** | 40 | 7.6 |
-| DEVELOPERS | GenericWrite → AdminTo → HasSession | **0.417** | 1 | 0.417 | 68 | 7.3 |
+| Start node | Most likely path | Path prob. | Visible paths | Reach | Member reach | Users | Risk |
+|---|---|---|---|---|---|---|---|
+| DOMAIN USERS | CanRDP → HasSession | 0.38 × 0.57 = **0.217** | 1 | 0.217 | 0.217 | 386 | 21.7 |
+| FINANCE | ADCSESC1 | **0.855** | 1 | 0.855 | 0.886 | 38 | 8.4 |
+| IT SUPPORT | MemberOf → AdminTo → HasSession | 1 × 0.855 × 0.57 = **0.487** | 2 | 1 − (1 − 0.487)² = **0.737** | 0.794 | 40 | 7.6 |
+| DEVELOPERS | GenericWrite → AdminTo → HasSession | **0.417** | 1 | 0.417 | 0.543 | 68 | 7.3 |
 
-- **Exposure** = (38 × 0.855 + 40 × 0.737 + 68 × 0.417 + 1 × 0.487 + 239 × 0.217) / 386 ≈ **36.9%**.
-  239 users have only the Domain Users route.
+- **Member reach.** Every department member also has Domain Users' route, which shares nothing with
+  theirs but Tier Zero: FINANCE's is 1 − (1 − 0.855) × (1 − 0.217) = 0.886.
+- **Exposure** = (38 × 0.886 + 40 × 0.794 + 68 × 0.543 + 1 × 0.598 + 239 × 0.217) / 386 ≈ **40.1%**.
+  239 users have only the Domain Users route. Counting each user at their best group alone would give
+  36.9%: it misses that a FINANCE member whose ESC1 attempt fails can still try RDP.
 - **Domain Users' links rank first** among the weakest links. Removing either one takes 239 users from
-  0.217 to 0, which is 13.4 points of exposure.
-- **SQL01's session ranks lower,** even though six start nodes' graphs contain it. Its users mostly keep
-  another route.
-- **The remediation plan** puts SQL01's session second, at about 9.7 points instead of 6: once the
-  Domain Users route is cut, the users whose only other route runs through SQL01 lose their fallback.
-  FINANCE's ESC1 and Workstation Admins' local admin right follow, and four fixes take exposure to 0.
+  0.217 to 0, and every department member loses what Domain Users' route added to their own: 16.6
+  points of exposure.
+- **SQL01's session ranks third** (7.9 points), ahead of FINANCE's ESC1 (6.6). Six start nodes' graphs
+  contain it, and their 109 users lose part of their reach even though they keep Domain Users' route.
+- **The remediation plan** puts SQL01's session second, at 10.1 points instead of 7.9: once the Domain
+  Users route is cut, the users whose only other route runs through SQL01 lose their fallback. FINANCE's
+  ESC1 and Workstation Admins' local admin right follow, and four fixes take exposure to 0.
 
 ## Default technique probabilities
 
@@ -393,8 +407,10 @@ target's current members are reported separately and are not start nodes.
   above) and at most 100 per start node. Paths over 10 hops are only found by stitching (above). Other
   longer detours of a start node that already has a path are not counted, so reach is a lower bound in
   that sense.
-- **Users take their best group.** A user's probability is the best reach among their groups. Combining
-  routes from different groups would push it slightly higher, so this too is a lower bound.
+- **Groups combined with the universal ones only.** A user's probability is the best member reach among
+  their groups: that group's routes with the universal groups'. A user in two departments is counted at
+  the better one; combining both would push it slightly higher, so this too is a lower bound. The less
+  than 1% of users outside a universal group are credited with its routes.
 - **User start nodes are estimates.** With `--include-users`, user rows are added on top of the
   group-based counts and may overlap them, so exposure is then flagged as an estimate.
 - **Sampling error.** Monte Carlo reach (start nodes with more than 12 visible paths) carries about

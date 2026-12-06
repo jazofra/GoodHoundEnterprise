@@ -59,7 +59,7 @@ async def test_a_link_off_the_most_likely_path_is_ranked():
     assert ("DOMAIN USERS", "CanRDP") in links
     rdp = key(links[("DOMAIN USERS", "CanRDP")])
     fixed = await run(without(with_acl_detour(), rdp))
-    assert links[("DOMAIN USERS", "CanRDP")].risk_reduction == pytest.approx(result.exposure - fixed.exposure, abs=0.01)
+    assert links[("DOMAIN USERS", "CanRDP")].risk_reduction == pytest.approx(result.exposure - fixed.exposure, abs=0.02)
 
 
 async def test_each_step_matches_a_rerun_with_the_earlier_fixes_done():

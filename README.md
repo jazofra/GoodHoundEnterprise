@@ -24,7 +24,8 @@ It answers GoodHound's questions:
   remove the same exposure; cutting one route makes the others matter more), so each step is the
   best fix once the earlier ones are done, with the exposure left after it.
 - **Exposure and trend.** What share of users can reach Tier Zero, weighted by
-  probability and with each user counted once? What changed since the last run, and
+  probability and with each user counted once, with every route they have (their group's
+  and the ones everyone has through Domain Users)? What changed since the last run, and
   which paths are no longer seen?
 
 The risk model weighs hops (every attacker action multiplies the odds), alternative
@@ -139,13 +140,14 @@ auto-discovery picks the wrong Hunter tool, override it with `--cypher-tool`,
 Sample reports from the demo tenant are in [`examples/demo-report/`](examples/demo-report/).
 `python examples/make_demo_reports.py` regenerates them with a fixed clock, so the numbers do not drift.
 `1-baseline.*` is the first run. `2-after-fix.*` is a second run after removing Domain Users'
-RDP right. In the baseline, the two links behind that path top the weakest links at 12.85
-points of exposure each (Rank Held 92% and 96%). After the fix, exposure drops from 35.84% to
-22.99%, exactly as predicted, and SQL01's session becomes the new top link because its users no
-longer have a fallback route. Its Rank Held is only 73%: FINANCE's ESC1 template is close behind,
-so which of the two comes first depends on the calibration. The baseline's remediation plan saw
-this coming: its step 2 is SQL01's session at 9.73 points, although on its own it removes only
-6.03, and four fixes take exposure to 0.
+RDP right. In the baseline, the two links behind that path top the weakest links at 15.98
+points of exposure each (Rank Held 95% and 98%): that route is the only one for 239 users, and a
+second chance for everyone else. After the fix, exposure drops from 38.97% to 22.99%, exactly as
+predicted, and SQL01's session becomes the new top link because its users no longer have a
+fallback route. Its Rank Held is only 73%: FINANCE's ESC1 template is close behind, so which of the
+two comes first depends on the calibration. The baseline's remediation plan saw this coming: its
+step 2 is SQL01's session at 9.73 points, although on its own it removes only 7.71, and four fixes
+take exposure to 0.
 
 ### Calibrating the probabilities
 

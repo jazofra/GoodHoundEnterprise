@@ -21,12 +21,11 @@ Everything is recomputed from the attack graphs in memory, with no queries:
   that could not overtake an item even at reach 1 are skipped.
 * **Weakest links**: the exposure a link removes is counted with distinct users, which takes queries
   for each new calibration. A trial instead rescales each link's exact baseline score by how much a
-  group-level estimate of it changes in that trial. The estimate sums, over the start nodes whose graph
-  holds the link, the reach their members lose. Every user also belongs to the near-universal groups
-  (Domain Users), whose reach is a floor under everyone's: a member only loses down to that floor, and
-  the users whose best route *is* the floor (``floor_users``, counted once at the baseline) lose what
-  the floor loses. The links compared are the ``2 x results`` scored exactly, so a link outside them
-  never overtakes.
+  group-level estimate of it changes in that trial. The estimate sums, over the start nodes whose
+  exposure view (their routes together with the universal groups', see ``risk.Combined``) holds the
+  link, the reach their members lose, plus what the users with only the universal groups' routes
+  (``floor_users``, counted once at the baseline) lose. The links compared are the ``2 x results``
+  scored exactly, so a link outside them never overtakes.
 """
 
 from __future__ import annotations
@@ -37,7 +36,7 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
 from .config import Settings
-from .risk import EdgeKey
+from .risk import EdgeKey, ShiftCache
 
 if TYPE_CHECKING:
     from .analysis import PathResult, WeakLink
@@ -69,37 +68,53 @@ class _Trial:
     def __init__(self, settings: Settings, shift: Shift) -> None:
         self.settings = settings
         self.shift = shift
-        self._cache: dict[tuple[int, EdgeKey | None], float] = {}
+        self._exposed: dict[tuple[int, EdgeKey | None], float] = {}
+        self._parts: ShiftCache = {}  # each attack graph's shifted reach, by (id(graph), removed key)
 
     def reach(self, row: PathResult, without: EdgeKey | None = None) -> float:
-        cached = self._cache.get((id(row), without))
+        if row.graph is None:
+            return row.reach if without is None else 0.0
+        removed = without if without is not None and without in row.graph.keys else None
+        cached = self._parts.get((id(row.graph), removed))
         if cached is None:
-            if row.graph is None:
-                cached = row.reach if without is None else 0.0
-            else:
-                cached = row.graph.shifted_reach(self.settings, self.shift, () if without is None else [without])
-            self._cache[(id(row), without)] = cached
+            exclude = () if removed is None else (removed,)
+            cached = row.graph.shifted_reach(self.settings, self.shift, exclude)
+            self._parts[(id(row.graph), removed)] = cached
+        return cached
+
+    def exposed(self, row: PathResult, without: EdgeKey | None = None) -> float:
+        """Shifted reach of a member: the start node's routes with the universal groups'."""
+        if row.exposed is None:
+            return self.reach(row, without)
+        cached = self._exposed.get((id(row), without))
+        if cached is None:
+            exclude = () if without is None else (without,)
+            cached = row.exposed.shifted_reach(self.settings, self.shift, exclude, cache=self._parts)
+            self._exposed[(id(row), without)] = cached
         return cached
 
     def risk(self, row: PathResult, total_users: int) -> float:
         return round(100.0 * self.reach(row) * row.members / total_users, 2)
 
     def floor(self, universal: Sequence[PathResult], without: EdgeKey | None = None) -> float:
-        return max((self.reach(r, without) for r in universal), default=0.0)
+        return max((self.exposed(r, without) for r in universal), default=0.0)
 
     def link_loss(
         self, key: EdgeKey, affected: Sequence[PathResult], universal: Sequence[PathResult], floor_users: int
     ) -> float:
-        """Users x reach lost when ``key`` is removed, with the universal groups' reach as a floor."""
+        """Users x reach lost when ``key`` is removed: members of the start nodes whose exposure view
+        holds it (each at most down to the universal groups' reach), and the users with nothing else."""
         before, after = self.floor(universal), self.floor(universal, key)
         loss = floor_users * (before - after)
         for r in affected:
-            loss += r.members * (max(before, self.reach(r)) - max(after, self.reach(r, key)))
+            loss += r.members * (max(before, self.exposed(r)) - max(after, self.exposed(r, key)))
         return loss
 
 
-#: A group with at least this share of all users counts as universal (Domain Users and the like).
-UNIVERSAL_SHARE = 0.95
+#: A group with at least this share of all users counts as universal (Domain Users and the like): its
+#: routes are combined with every start node's for exposure (see ``risk.Combined``). Users outside it
+#: are credited with its routes too, so the share is kept high.
+UNIVERSAL_SHARE = 0.99
 
 
 def universal_groups(rows: Sequence[PathResult], total_users: int) -> list[PathResult]:
@@ -118,7 +133,7 @@ def rank_stability(
 ) -> None:
     """Set ``rank_held`` (0-100) on the shown busiest paths and weakest links.
 
-    ``floor_users``: users whose best route is a universal group's (see ``universal_groups``).
+    ``floor_users``: users with no routes but the universal groups' (see ``universal_groups``).
     """
     trials = settings.sensitivity_trials
     if trials <= 0 or total_users <= 0:
@@ -126,12 +141,13 @@ def rank_stability(
     families = sorted({f for r in rows if r.graph is not None for f in r.graph.event_families})
     shifts = trial_shifts(families, trials, settings.sensitivity_spread, settings.probability_spread)
 
+    # Both rankings use the same trials, so each graph's shifted reach is computed once per trial.
+    trials_run = [_Trial(settings, shift) for shift in shifts]
     if sort == "risk" and busiest:
         # risk <= 100 x members / users at reach 1: rows below an item's risk cannot overtake it.
         by_ceiling = sorted(rows, key=lambda r: -r.members)
         held = [0] * len(busiest)
-        for shift in shifts:
-            trial = _Trial(settings, shift)
+        for trial in trials_run:
             for rank, row in enumerate(busiest, 1):
                 mine, ahead = trial.risk(row, total_users), 0
                 for other in by_ceiling:
@@ -149,18 +165,15 @@ def rank_stability(
     if not weakest or not pool:
         return
     universal = universal_groups(rows, total_users)
-    affected = {
-        _key(w): [r for r in rows if r.graph is not None and _key(w) in r.graph.keys and r not in universal]
-        for w in pool
-    }
+    keys = {id(r): view.keys for r in rows if (view := r.exposure_view) is not None}
+    affected = {_key(w): [r for r in rows if _key(w) in keys.get(id(r), ()) and r not in universal] for w in pool}
     baseline = _Trial(settings, {})
     ratio = {}
     for w in pool:
         loss = baseline.link_loss(_key(w), affected[_key(w)], universal, floor_users)
         ratio[_key(w)] = (w.risk_reduction or 0.0) / loss if loss > 0 else 0.0
     held = [0] * len(weakest)
-    for shift in shifts:
-        trial = _Trial(settings, shift)
+    for trial in trials_run:
         score = {
             key: round(ratio[key] * trial.link_loss(key, affected[key], universal, floor_users), 2) for key in ratio
         }

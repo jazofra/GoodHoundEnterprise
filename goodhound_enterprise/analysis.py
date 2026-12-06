@@ -14,7 +14,8 @@ Pipeline:
 4. Count the enabled non-Tier Zero members (nested) of every start group.
 5. Per start node: the most likely path (shown), the reach probability over
    all visible paths, and risk = reach x share of users ("busiest paths").
-6. Exposure for the whole tenant, counting each user once at their best group.
+6. Exposure for the whole tenant, counting each user once at their best group,
+   whose routes are combined with the ones everyone has (Domain Users').
 7. Weakest links: the single relationships, anywhere in the attack graphs,
    whose removal lowers that exposure the most, computed with distinct users.
    Then a remediation plan: the best fix, the best fix once that one is done,
@@ -51,7 +52,7 @@ from . import cypher
 from .backends.base import QueryError, RetryableQueryError
 from .config import DUAL_CONTROL_GATED_EDGES, REMEDIATION_HINTS, Settings
 from .graph import AttackPath, Graph, Hop, Node
-from .risk import AttackGraph, CountUsers, EdgeKey, GEdge, Reach, RiskContext, distinct_exposure
+from .risk import AttackGraph, Combined, CountUsers, EdgeKey, GEdge, Reach, RiskContext, distinct_exposure
 from .sensitivity import rank_stability, universal_groups
 from .source import CypherGraphSource
 
@@ -89,6 +90,26 @@ class PathResult:
     graph: AttackGraph | None = field(default=None, repr=False, compare=False)
     stitched: bool = False  # every path is longer than the hop limit: joined from two or more queries
     rank_held: float | None = None  # % of calibration trials that keep it at this rank or better
+    #: What a member can use, for exposure: this start node's routes together with the universal
+    #: groups' (every user is also in Domain Users). None: no universal group, or the GoodHound model.
+    exposed: Combined | None = field(default=None, repr=False, compare=False)
+    exposed_reach: float | None = None
+
+    @property
+    def exposure_reach(self) -> float:
+        """Reach of a member, with the routes everyone has (risk uses ``reach``, this start node's own)."""
+        return self.reach if self.exposed_reach is None else self.exposed_reach
+
+    @property
+    def exposure_view(self) -> AttackGraph | Combined | None:
+        return self.exposed if self.exposed is not None else self.graph
+
+    def exposure_reach_without(self, settings: Settings, removed: tuple[EdgeKey, ...]) -> float:
+        if self.exposed is not None:
+            return self.exposed.reach(settings, removed)
+        if self.graph is not None:
+            return self.graph.reach(settings, removed).probability
+        return self.reach
 
     @property
     def query(self) -> str:
@@ -102,7 +123,7 @@ class PathResult:
 @dataclass
 class WeakLink:
     hop: Hop
-    paths: int  # start nodes whose risk depends on it
+    paths: int  # start nodes whose members depend on it (their own routes or the universal groups')
     percentage: float  # ... as a share of all start nodes with a path
     users_exposed: int  # distinct users in those start nodes
     risk_reduction: float | None = None  # exposure points removed by deleting it (probability model)
@@ -490,7 +511,7 @@ async def probability_weakest_links(
     Candidates are every relationship in every start node's attack graph whose removal lowers that
     start node's reach, not only those on the most likely paths: a route that is not the most likely
     one still adds to the reach, so cutting it can matter more than a link on the shown path. Each is
-    scored exactly with distinct users (each user at their best remaining group), which accounts for
+    scored exactly with distinct users (each user at their best remaining member reach), which accounts for
     users who keep another path through a different group. A cheap upper bound decides which
     candidates need scoring.
     """
@@ -522,14 +543,15 @@ async def _rank_links(
     without: dict[EdgeKey, dict[int, float]] = defaultdict(dict)
     sample: dict[EdgeKey, Hop] = {}
     for idx, row in enumerate(rows):
-        if row.graph is None:
-            reach[idx] = row.reach
+        view = row.exposure_view
+        if view is None:
+            reach[idx] = row.exposure_reach
             continue
-        reach[idx], effects = row.graph.removal_effects(settings, removed)
+        reach[idx], effects = view.removal_effects(settings, removed)
         for key, reduced in effects.items():
             without[key][idx] = reduced
             if key not in sample:
-                sample[key] = row.graph.hop(key)
+                sample[key] = view.hop(key)
 
     # Upper bounds of the exact (distinct-user) reduction, in users x probability. A user's loss,
     # max(before) - max(after) over their start nodes, is at most the sum of what each of them loses,
@@ -638,7 +660,7 @@ async def remediation_plan(
 async def _exposure_without(
     rows: list[PathResult], settings: Settings, total_users: int, count_users: CountUsers, removed: tuple[EdgeKey, ...]
 ) -> tuple[float | None, bool]:
-    reach = {id(r): r.reach if r.graph is None else r.graph.reach(settings, removed).probability for r in rows}
+    reach = {id(r): r.exposure_reach_without(settings, removed) for r in rows}
     return await distinct_exposure(
         {r.path.start.objectid: reach[id(r)] for r in rows if r.start_label == "Group"},
         {r.path.start.objectid: reach[id(r)] for r in rows if r.start_label == "User"},
@@ -746,11 +768,18 @@ async def analyse(
     exposure_estimate = False
     candidates: list[WeakLink] = []
     plan: list[PlanStep] = []
+    universal = universal_groups(rows, total_users) if probability_model else []
+    if universal:
+        # Every user is also in the universal groups: a member of any start node has their routes too.
+        for r in rows:
+            if r.graph is not None:
+                r.exposed = Combined(r.graph, [u.graph for u in universal if u.graph is not None])
+                r.exposed_reach = r.exposed.reach(settings)
     if probability_model:
         progress("Computing exposure with distinct users")
         exposure, exposure_estimate = await distinct_exposure(
-            {r.path.start.objectid: r.reach for r in rows if r.start_label == "Group"},
-            {r.path.start.objectid: r.reach for r in user_rows},
+            {r.path.start.objectid: r.exposure_reach for r in rows if r.start_label == "Group"},
+            {r.path.start.objectid: r.exposure_reach for r in user_rows},
             total_users,
             count_users,
             settings.exposure_levels,
@@ -780,12 +809,13 @@ async def analyse(
     trials = settings.sensitivity_trials if probability_model else 0
     if trials:
         progress(f"Checking how the rankings hold up under {trials} plausible calibrations")
-        # Users whose best route is a universal group's (Domain Users): all but those in a group that beats it.
+        # Users with nothing but the universal groups' routes: all but those in a group that adds to them.
         floor_users = 0
-        universal = universal_groups(rows, total_users)
         if universal:
-            floor = max(r.reach for r in universal)
-            above = frozenset(r.path.start.objectid for r in rows if r.start_label == "Group" and r.reach > floor)
+            floor = max(r.exposure_reach for r in universal)
+            above = frozenset(
+                r.path.start.objectid for r in rows if r.start_label == "Group" and r.exposure_reach > floor + 1e-12
+            )
             beating = await count_users(above) if above else 0
             floor_users = max(0, total_users - (beating if beating is not None else sum(members[g] for g in above)))
         rank_stability(rows, ranked[:results], weakest, candidates, settings, total_users, sort, floor_users)

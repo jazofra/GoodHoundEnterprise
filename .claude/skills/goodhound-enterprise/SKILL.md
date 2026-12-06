@@ -106,9 +106,11 @@ MATCH (u:User)-[:MemberOf*1..10]->(g:Group {objectid: '<sid>'}) WHERE u.enabled 
 that start node.
 
 **Exposure** (the headline) = expected % of users who reach Tier Zero, each user counted once at their
-best group:
+best group. Every user is also in Domain Users, so first combine each group's reach with Domain Users'
+(and any group with 99% of the users): `1 − (1 − reach(g)) × (1 − reach(Domain Users))` when their
+routes share nothing but Tier Zero, else the reach over both route sets together. Then:
 
-1. Sort the distinct reach values in descending order.
+1. Sort the distinct combined reach values in descending order.
 2. For each level, count the distinct users in all groups at or above it, using one
    `count(DISTINCT u)` over `g.objectid IN [...]`.
 3. Sum `count × (level − next level)`, then divide by the population.
