@@ -92,3 +92,12 @@ CanRDP = 0.4        # non-admin RDP still needs local privilege escalation
 # Probability overrides that depend on the target node kind ("Edge->TargetKind").
 [targeted_edge_probability]
 # "GenericAll->Domain" = 0.8
+
+# Correlated defences: one tenant-wide control decides every relationship of these
+# kinds at once, so alternative routes through it are not independent. probability
+# = chance the control does NOT stop them; at least each kind's probability above.
+# Each relationship keeps its own probability. See docs/RISK_MODEL.md.
+# [shared_controls.credential_guard]
+# kinds = ["HasSession"]
+# probability = 0.6
+# description = "Credential Guard on Tier 1 servers"

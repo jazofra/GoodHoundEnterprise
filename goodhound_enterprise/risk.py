@@ -47,11 +47,11 @@ class GEdge:
     p: float
     cost: int
     last_seen: str | None = None
-    #: Shared condition this edge also needs (e.g. a CyberArk dual-control approval for a safe).
-    #: Every edge with the same gate depends on the *same* event, so parallel routes through it
-    #: are not independent: one approver won (or not) decides them all.
-    gate: str | None = None
-    gate_p: float = 1.0
+    #: Shared conditions this edge also needs, as (name, probability): a CyberArk dual-control
+    #: approval for a safe, or a tenant-wide shared control such as Credential Guard. Every edge
+    #: with the same gate depends on the *same* event, so parallel routes through it are not
+    #: independent: one approver won, or one control that fails, decides them all.
+    gates: tuple[tuple[str, float], ...] = ()
 
     @property
     def key(self) -> EdgeKey:
@@ -59,8 +59,8 @@ class GEdge:
 
     @property
     def p_eff(self) -> float:
-        """Probability of crossing this edge on its own, gate included."""
-        return self.p * self.gate_p
+        """Probability of crossing this edge on its own, gates included."""
+        return self.p * math.prod(p for _, p in self.gates)
 
 
 @dataclass(frozen=True)
@@ -95,12 +95,12 @@ class AttackGraph:
         self._edge_events: list[int] = []
         for i, e in enumerate(self.edges):
             mask = 1 << i
-            if e.gate is not None:
-                if e.gate not in gates:
-                    gates[e.gate] = len(self._event_p)
-                    self._event_p.append(e.gate_p)
-                    self.event_families.append(e.gate.partition(":")[0])
-                mask |= 1 << gates[e.gate]
+            for gate, gate_p in e.gates:
+                if gate not in gates:
+                    gates[gate] = len(self._event_p)
+                    self._event_p.append(gate_p)
+                    self.event_families.append(gate.partition(":")[0])
+                mask |= 1 << gates[gate]
             self._edge_events.append(mask)
         # Monte Carlo: the drawn samples (bitmasks over events) and, per excluded edge set, which
         # samples reach Tier Zero (a bitmask over samples). Removal deltas and the sensitivity
@@ -150,18 +150,12 @@ class AttackGraph:
 
     @classmethod
     def from_graph(
-        cls,
-        graph: Graph,
-        start_objectid: str,
-        prob: Callable[[Edge, Node], float],
-        cost: Callable[[str, str], int],
-        allowed: Iterable[str],
-        gate: Callable[[Edge, Node], tuple[str, float] | None] | None = None,
+        cls, graph: Graph, start_objectid: str, make: EdgeFactory, allowed: Iterable[str]
     ) -> AttackGraph | None:
         start = graph.by_objectid(start_objectid)
         if start is None:
             return None
-        return cls.from_edges(start, *graph_edges(graph, prob, cost, allowed, gate))
+        return cls.from_edges(start, *graph_edges(graph, make, allowed))
 
     def sub(self, objectid: str) -> AttackGraph | None:
         node = self.nodes.get(objectid)
@@ -201,14 +195,17 @@ class AttackGraph:
 
     def _rebuild(self, end: str, parent: dict[str, int]) -> AttackPath:
         hops: list[Hop] = []
-        cost, oid = 0, end
+        cost, oid, events = 0, end, 0
         while oid != self.start.objectid:
             e = self.edges[parent[oid]]
             hops.append(Hop(self.nodes[e.src], e.kind, self.nodes[e.dst], e.p_eff, e.last_seen))
             cost += e.cost
+            events |= self._edge_events[parent[oid]]
             oid = e.src
         hops.reverse()
-        return AttackPath(self.start, tuple(hops), cost)
+        # A gate shared by several hops (one approver, one control) is won once, not once per hop.
+        joint = math.prod(self._event_p[j] for j in range(len(self._event_p)) if events >> j & 1)
+        return AttackPath(self.start, tuple(hops), cost, joint)
 
     def _enumerate(self, cap: int) -> None:
         paths: list[int] = []
@@ -333,13 +330,11 @@ class AttackGraph:
         return self._sample_groups
 
 
-def graph_edges(
-    graph: Graph,
-    prob: Callable[[Edge, Node], float],
-    cost: Callable[[str, str], int],
-    allowed: Iterable[str],
-    gate: Callable[[Edge, Node], tuple[str, float] | None] | None = None,
-) -> tuple[dict[str, Node], list[GEdge]]:
+#: Turns one relationship (source objectid, edge, target node) into a scored ``GEdge``.
+EdgeFactory = Callable[[str, Edge, Node], GEdge]
+
+
+def graph_edges(graph: Graph, make: EdgeFactory, allowed: Iterable[str]) -> tuple[dict[str, Node], list[GEdge]]:
     """A query result as objectid-keyed nodes and scored edges (traversable kinds only)."""
     allowed_set = set(allowed)
     nodes = {n.objectid: n for n in graph.nodes.values() if n.objectid}
@@ -348,18 +343,7 @@ def graph_edges(
         src, dst = graph.nodes.get(e.source), graph.nodes.get(e.target)
         if src is None or dst is None or not src.objectid or not dst.objectid or e.kind not in allowed_set:
             continue
-        g = gate(e, dst) if gate else None
-        edges.append(
-            GEdge(
-                src.objectid,
-                dst.objectid,
-                e.kind,
-                prob(e, dst),
-                cost(e.kind, dst.kind),
-                e.last_seen,
-                *(g or (None, 1.0)),
-            )
-        )
+        edges.append(make(src.objectid, e, dst))
     return nodes, edges
 
 
@@ -440,20 +424,30 @@ class RiskContext:
         safe = str(target.properties.get("safeName") or target.objectid).lower()
         return f"cyberark-approval:{safe}@{instance}", self.settings.dual_control_probability
 
+    def gedge(self, source_objectid: str, edge: Edge, target: Node) -> GEdge:
+        """One relationship as an attack-graph edge: its own probability and the shared gates it needs.
+
+        A shared control takes its probability ``q`` out of the edge's (``p / q`` is left), so every
+        single edge keeps its probability; only routes that share the control become correlated.
+        """
+        p = self.edge_probability(edge, target)
+        gates: list[tuple[str, float]] = []
+        approval = self.approval_gate(edge, target)
+        if approval is not None:
+            gates.append(approval)
+        control = self.settings.shared_control(edge.kind)
+        if control is not None:
+            name, q = control
+            p = min(1.0, p / q)
+            gates.append((f"shared-control-{name}", q))
+        cost = self.settings.cost(edge.kind, target.kind)
+        return GEdge(source_objectid, target.objectid, edge.kind, p, cost, edge.last_seen, tuple(gates))
+
     def edges(self, graph: Graph) -> tuple[dict[str, Node], list[GEdge]]:
-        return graph_edges(
-            graph, self.edge_probability, self.settings.cost, self.settings.traversable_edges, self.approval_gate
-        )
+        return graph_edges(graph, self.gedge, self.settings.traversable_edges)
 
     def build(self, graph: Graph, start_objectid: str) -> AttackGraph | None:
-        return AttackGraph.from_graph(
-            graph,
-            start_objectid,
-            self.edge_probability,
-            self.settings.cost,
-            self.settings.traversable_edges,
-            self.approval_gate,
-        )
+        return AttackGraph.from_graph(graph, start_objectid, self.gedge, self.settings.traversable_edges)
 
 
 CountUsers = Callable[[frozenset[str]], Awaitable[int | None]]

@@ -255,6 +255,45 @@ a dual-control account. CCP retrieval by applications (`CyberArk_CanRetrieveViaC
 because dual control does not apply to it. The approver is not traced as a separate path: if the
 attacker already controls an approver, the real chance is higher than modelled.
 
+## Shared controls (correlated defences)
+
+Reach treats relationships as independent, but some defences are not per relationship: one Credential
+Guard rollout decides whether *every* session theft works, and one PAM policy decides every vaulted
+password. A start node with two routes that each end in a session theft then has less of a second
+chance than independence suggests. Declare such a control in the TOML file:
+
+```toml
+[shared_controls.credential_guard]
+kinds = ["HasSession"]
+probability = 0.6      # chance the control does not stop these relationships, tenant-wide
+description = "Credential Guard on Tier 1 servers"   # optional
+```
+
+Each relationship of those kinds then needs two things: the control's tenant-wide event (probability
+`q`, shared by every such relationship), and its own event `p/q`. Its probability on its own is
+unchanged (`q × p/q = p`), so single paths, path probabilities and hop probabilities stay the same.
+What changes is alternatives: in the demo tenant, IT SUPPORT's two routes each end in a session theft.
+
+| | IT SUPPORT reach |
+|---|---|
+| Independent (default) | 1 − (1 − 0.855 × 0.57)² = **0.737** |
+| `credential_guard` at 0.6 | 0.6 × (1 − (1 − 0.855 × 0.95)²) = **0.58** |
+
+- **Choosing `q`.** It must be at least the technique probability of every kind it covers (and of every
+  targeted probability for them): the control can explain part of a relationship's chance, never more
+  than all of it. `q` equal to the technique probability means all of that relationship's uncertainty is
+  the control (fully correlated). `q = 1` turns the control off.
+- **Rules.** A kind can be in one control only. Structural kinds (MemberOf, Contains, GPLink) cannot be
+  controlled. OpenGraph kinds are accepted once their extension is enabled.
+- **Paths.** A path through two hops of one control wins it once, so its probability is shown with the
+  control counted once. The most likely path is still chosen hop by hop.
+- **Sensitivity.** Each control is varied as a family of its own in the Rank Held trials.
+- Controls are part of the settings fingerprint: adding one starts a new trend baseline.
+
+Controls lower reach only for start nodes with several routes through them, and exposure through
+those. That different users depend on the same control does not matter for exposure: it is an expected
+value, a sum over users, so correlation between users does not change it.
+
 ## Target-object mode
 
 With `--target-objectid`, the target set is that single object instead of the Tier Zero label. Tier Zero
@@ -264,8 +303,10 @@ target's current members are reported separately and are not start nodes.
 
 ## Assumptions and limits
 
-- **Independence.** Relationships succeed or fail independently. Correlated defences, such as one EDR
-  policy covering every host, make real alternatives less independent than modelled.
+- **Independence.** Relationships succeed or fail independently, except for the shared events the model
+  knows about: CyberArk approvals per safe, and the [shared controls](#shared-controls-correlated-defences)
+  you declare. Other correlated defences, such as one EDR policy covering every host, make real
+  alternatives less independent than modelled.
 - **Visible paths only.** Paths must be shortest per target (overall or over reliable relationships,
   above) and at most 100 per start node. Paths over 10 hops are only found by stitching (above). Other
   longer detours of a start node that already has a path are not counted, so reach is a lower bound in

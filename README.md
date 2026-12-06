@@ -44,6 +44,11 @@ group synced into CyberArk retrieves the vaulted password of a Tier Zero admin. 
 is modelled as a shared approval per safe that the attacker must also win. See
 [docs/RISK_MODEL.md](docs/RISK_MODEL.md#opengraph-extensions-cyberark-mssql).
 
+Correlated defences can be declared as shared controls (`[shared_controls.NAME]` in the TOML file): one
+tenant-wide event, such as Credential Guard for every session theft, so a second route through the same
+control no longer counts as an independent chance. See
+[docs/RISK_MODEL.md](docs/RISK_MODEL.md#shared-controls-correlated-defences).
+
 Paths longer than Hunter's 10-hop limit are stitched: a start node with no path inside the limit is
 joined to the groups it reaches that have one, so a long chain of admin rights and sessions that ends
 in such a group is still reported. Start nodes whose search stopped at the limit without finding

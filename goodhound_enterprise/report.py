@@ -85,6 +85,12 @@ def _summary(r: AnalysisResult) -> list[tuple[str, str]]:
                 f"(x{r.settings.dual_control_probability} per approval)"
             )
         rows.append(("OpenGraph edges traversed", extensions))
+    if _probability_model(r) and r.settings.shared_controls:
+        controls = "; ".join(
+            f"{name} ({', '.join(c['kinds'])}): {float(c['probability']):g}"
+            for name, c in sorted(r.settings.shared_controls.items())
+        )
+        rows.append(("Shared controls (one tenant-wide event each)", controls))
     if r.skipped_start_nodes:
         rows.append(
             (
@@ -382,6 +388,7 @@ def to_json(r: AnalysisResult) -> str:
             "dual_control_probability": r.settings.dual_control_probability,
             "reliable_search": r.settings.reliable_search,
             "reliable_threshold": r.settings.reliable_threshold,
+            "shared_controls": r.settings.shared_controls,
         },
         "busiest_paths": [path_dict(p) for p in r.busiest],
         "weakest_links": [

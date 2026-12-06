@@ -238,6 +238,8 @@ class AttackPath:
     start: Node
     hops: tuple[Hop, ...]
     cost: int
+    #: Chance that every hop works when hops share a gate (set by the attack graph); None: independent.
+    joint: float | None = field(default=None, compare=False)
 
     @property
     def length(self) -> int:
@@ -245,8 +247,8 @@ class AttackPath:
 
     @property
     def probability(self) -> float:
-        """Chance that every hop of this one path works (product of hop probabilities)."""
-        return math.prod(h.probability for h in self.hops)
+        """Chance that every hop of this one path works (product of hop probabilities, shared gates once)."""
+        return math.prod(h.probability for h in self.hops) if self.joint is None else self.joint
 
     @property
     def actions(self) -> int:

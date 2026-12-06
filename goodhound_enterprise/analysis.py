@@ -37,6 +37,7 @@ See docs/RISK_MODEL.md.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping
@@ -401,20 +402,8 @@ async def _discover_users(
         for edge, neighbour in first:
             if not neighbour.objectid or not neighbour.kind:
                 continue
-            p = ctx.edge_probability(edge, neighbour)
-            gate = ctx.approval_gate(edge, neighbour) or (None, 1.0)
             nodes[neighbour.objectid] = neighbour
-            edges.append(
-                GEdge(
-                    user.objectid,
-                    neighbour.objectid,
-                    edge.kind,
-                    p,
-                    settings.cost(edge.kind, neighbour.kind),
-                    None,
-                    *gate,
-                )
-            )
+            edges.append(dataclasses.replace(ctx.gedge(user.objectid, edge, neighbour), last_seen=None))
             if neighbour.tier_zero or settings.max_hops <= 1:
                 continue
             rest = await tail(neighbour)

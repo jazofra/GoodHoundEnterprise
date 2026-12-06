@@ -12,11 +12,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import tomllib
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 #: Hunter rejects variable-length traversals longer than this.
 HUNTER_MAX_HOPS = 10
@@ -361,6 +363,11 @@ class Settings:
     #: weakest links for the comparison can add a few distinct-user counts. 0 turns it off.
     sensitivity_trials: int = 100
     sensitivity_spread: float = 0.5
+    #: Correlated defences: name -> {"kinds": [...], "probability": q}. One tenant-wide control (for
+    #: example Credential Guard for HasSession) decides every relationship of those kinds at once:
+    #: q is the chance it does not stop them. Each such relationship keeps its probability p (it
+    #: becomes q x p/q), but alternative routes through the same control are no longer independent.
+    shared_controls: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def _check_types(self) -> None:
         def is_number(value: object) -> bool:
@@ -382,6 +389,22 @@ class Settings:
                 raise ValueError(f"{name} must be text, got {value!r}")
         if not isinstance(self.opengraph, list) or not all(isinstance(p, str) for p in self.opengraph):
             raise ValueError(f"opengraph must be a list of names, got {self.opengraph!r}")
+        if not isinstance(self.shared_controls, dict):
+            raise ValueError("[shared_controls] must be a table of [shared_controls.NAME] tables")
+        for name, control in self.shared_controls.items():
+            where = f"[shared_controls.{name}]"
+            if not isinstance(control, dict):
+                raise ValueError(f"{where} must be a table with kinds and probability")
+            unknown = set(control) - {"kinds", "probability", "description"}
+            if unknown:
+                raise ValueError(f"{where}: unknown key(s) {', '.join(sorted(unknown))}")
+            kinds = control.get("kinds")
+            if not isinstance(kinds, list) or not kinds or not all(isinstance(k, str) for k in kinds):
+                raise ValueError(f"{where} kinds must be a non-empty list of relationship kinds")
+            if not is_number(control.get("probability")):
+                raise ValueError(f"{where} probability must be a number, got {control.get('probability')!r}")
+            if not isinstance(control.get("description", ""), str):
+                raise ValueError(f"{where} description must be text")
         tables = {
             "edges": self.edge_costs,
             "targeted_edges": self.targeted_costs,
@@ -423,6 +446,7 @@ class Settings:
             raise ValueError("sensitivity_trials must be between 0 (off) and 10000")
         if not 0.0 <= self.sensitivity_spread <= 3.0:
             raise ValueError("sensitivity_spread must be between 0 and 3 (log-odds)")
+        self._control_by_kind = self._check_shared_controls()
         if not 0.0 < self.reliable_threshold <= 1.0:
             raise ValueError(f"reliable_threshold must be above 0 and at most 1, got {self.reliable_threshold}")
         if not 1 <= self.exact_path_limit <= 16:
@@ -434,6 +458,36 @@ class Settings:
         for name in ("monte_carlo_samples", "exposure_levels"):
             if getattr(self, name) < 1:
                 raise ValueError(f"{name} must be at least 1")
+
+    def _check_shared_controls(self) -> dict[str, tuple[str, float]]:
+        by_kind: dict[str, tuple[str, float]] = {}
+        for name, control in self.shared_controls.items():
+            where = f"[shared_controls.{name}]"
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+                raise ValueError(f"{where}: use letters, digits, '-' and '_' in the name")
+            q = float(control["probability"])
+            if not 0.0 < q <= 1.0:
+                raise ValueError(f"{where} probability must be above 0 and at most 1, got {q}")
+            for kind in control["kinds"]:
+                if kind in by_kind:
+                    raise ValueError(f"{kind} is in two shared controls ({by_kind[kind][0]} and {name})")
+                if kind in self.structural_edges:
+                    raise ValueError(f"{where}: {kind} is structural (no attacker action), so no control applies")
+                opengraph = any(kind.startswith(f"{prefix.rstrip('_')}_") for prefix in self.opengraph if prefix)
+                if kind not in self.traversable_edges and kind not in OPENGRAPH_EDGE_PROBABILITY and not opengraph:
+                    raise ValueError(f"{where}: {kind} is not a relationship kind this run traverses")
+                technique = self.technique_probability(kind)
+                if q < technique:
+                    raise ValueError(
+                        f"{where} probability {q} is below {kind}'s technique probability {technique}: the control "
+                        "can only explain part of a relationship's chance, so it must be at least that"
+                    )
+                by_kind[kind] = (name, q)
+        return by_kind
+
+    def shared_control(self, edge_kind: str) -> tuple[str, float] | None:
+        """(name, probability) of the shared control that also decides this relationship kind, if any."""
+        return self._control_by_kind.get(edge_kind)
 
     def fingerprint(self) -> str:
         """Hash of every setting that changes what a run finds or how it is scored.
@@ -494,9 +548,13 @@ class Settings:
         return max(0.0, min(1.0, p))
 
     def technique_probability(self, edge_kind: str) -> float:
-        """The best technique probability a relationship kind has, over any target kind."""
+        """The best technique probability a relationship kind has, over any target kind.
+
+        An OpenGraph kind not resolved yet counts with the default it will get (see ``add_edges``).
+        """
         targeted = [p for key, p in self.targeted_probability.items() if key.partition("->")[0] == edge_kind]
-        return max([self.edge_probability.get(edge_kind, self.default_probability), *targeted])
+        base = self.edge_probability.get(edge_kind, OPENGRAPH_EDGE_PROBABILITY.get(edge_kind, self.default_probability))
+        return max([base, *targeted])
 
     def is_reliable(self, edge_kind: str) -> bool:
         return self.technique_probability(edge_kind) >= self.reliable_threshold

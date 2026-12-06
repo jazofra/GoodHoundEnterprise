@@ -194,8 +194,8 @@ def _approval_graph(same_safe: bool) -> AttackGraph:
     g1, g2 = ("approval:safe1", "approval:safe1") if same_safe else ("approval:safe1", "approval:safe2")
     edges = [
         GEdge("S", "CAG", "CyberArk_SyncsToGroup", 1.0, 0),
-        GEdge("CAG", "A1", "CyberArk_HasAccessTo", 0.9, 1, None, g1, 0.25),
-        GEdge("CAG", "A2", "CyberArk_HasAccessTo", 0.9, 1, None, g2, 0.25),
+        GEdge("CAG", "A1", "CyberArk_HasAccessTo", 0.9, 1, None, ((g1, 0.25),)),
+        GEdge("CAG", "A2", "CyberArk_HasAccessTo", 0.9, 1, None, ((g2, 0.25),)),
         GEdge("A1", "T", "CyberArk_SyncsToADUser", 1.0, 0),
         GEdge("A2", "T", "CyberArk_SyncsToADUser", 1.0, 0),
     ]

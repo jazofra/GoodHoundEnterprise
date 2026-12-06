@@ -35,7 +35,7 @@
     "trials": 100,
     "spread": 0.5
   },
-  "settings_fingerprint": "fcd692f077d223a9",
+  "settings_fingerprint": "c0b14404222d8ca5",
   "settings": {
     "target_label": "Tag_Tier_Zero",
     "target_objectid": null,
@@ -50,7 +50,8 @@
     "opengraph": [],
     "dual_control_probability": 0.25,
     "reliable_search": true,
-    "reliable_threshold": 0.8
+    "reliable_threshold": 0.8,
+    "shared_controls": {}
   },
   "busiest_paths": [
     {
