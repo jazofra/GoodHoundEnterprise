@@ -33,7 +33,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config import DETECTION_FAMILY, OPENGRAPH_EDGE_PROBABILITY, Settings
+from .config import DETECTION_FAMILY, EXTENSION_EDGE_PROBABILITY, OPENGRAPH_EDGE_PROBABILITY, Settings, is_azure_kind
 
 DETECTION = DETECTION_FAMILY
 #: Credible interval reported next to every estimate.
@@ -146,12 +146,13 @@ def current_value(settings: Settings, obs: Observation) -> float:
     opengraph = obs.kind in OPENGRAPH_EDGE_PROBABILITY and any(
         obs.kind.startswith(f"{prefix.rstrip('_')}_") for prefix in settings.opengraph if prefix
     )
-    if obs.kind not in settings.edge_probability and not opengraph:
+    azure = settings.azure and is_azure_kind(obs.kind)
+    if obs.kind not in settings.edge_probability and not opengraph and not azure:
         raise ValueError(
             f"{obs.kind} is not a relationship kind this configuration traverses "
-            "(check the spelling, or enable its OpenGraph extension in the config)"
+            "(check the spelling, or enable its OpenGraph extension or azure = true in the config)"
         )
-    fallback = OPENGRAPH_EDGE_PROBABILITY.get(obs.kind, settings.default_probability)
+    fallback = EXTENSION_EDGE_PROBABILITY.get(obs.kind, settings.default_probability)
     base = settings.edge_probability.get(obs.kind, fallback)
     if obs.target_kind:
         return settings.targeted_probability.get(f"{obs.kind}->{obs.target_kind}", base)

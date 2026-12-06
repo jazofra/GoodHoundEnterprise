@@ -49,13 +49,17 @@ class DemoGraph:
         *,
         tier_zero: bool = False,
         enabled: bool = True,
+        description: str = "",
         properties: dict[str, Any] | None = None,
     ) -> DemoNode:
-        opengraph = "_" in kind  # OpenGraph kinds (CyberArk_Account, ...) keep their own ids and names
+        # OpenGraph (CyberArk_Account, ...) and Azure (AZUser, ...) nodes keep their own ids and names.
+        opengraph = "_" in kind or (kind.startswith("AZ") and kind[2:3].isupper())
         oid = rid if rid.startswith("S-1-5-21") or kind == "Domain" or opengraph else f"{DOMAIN_SID}-{rid}"
         # BloodHound names users/groups NAME@DOMAIN; computers and domains are FQDNs already.
         display = name if kind in ("Domain", "Computer") or opengraph else f"{name}@{DOMAIN}"
-        node = DemoNode(len(self.nodes) + 1, oid, display, kind, tier_zero, enabled, properties=dict(properties or {}))
+        node = DemoNode(
+            len(self.nodes) + 1, oid, display, kind, tier_zero, enabled, description, dict(properties or {})
+        )
         self.nodes[node.id] = node
         self.by_oid[oid] = node
         return node
@@ -65,7 +69,8 @@ class DemoGraph:
         self.inbound.setdefault(dst.id, []).append((kind, src.id))
 
 
-def build_demo_graph(users: int = 400) -> DemoGraph:
+def build_demo_graph(users: int = 400, *, azure: bool = False) -> DemoGraph:
+    """The demo tenant. ``azure``: a hybrid tenant, with Entra ID objects and one more AD user."""
     g = DemoGraph()
     domain = g.add(DOMAIN_SID, DOMAIN, "Domain", tier_zero=True)
     da = g.add("512", "DOMAIN ADMINS", "Group", tier_zero=True)
@@ -190,7 +195,30 @@ def build_demo_graph(users: int = 400) -> DemoGraph:
     g.link(ca_operators, "CyberArk_HasAccessTo", safe)
     g.link(safe, "CyberArk_Contains", plain_account)
     g.link(plain_account, "CyberArk_SyncsToADUser", adm_jsmith)
+    if azure:
+        _add_entra_id(g, groups["HELPDESK"], domain_users, adm_klee)
     return g
+
+
+def _add_entra_id(g: DemoGraph, helpdesk: DemoNode, domain_users: DemoNode, adm_klee: DemoNode) -> None:
+    """Hybrid identity: the helpdesk resets an Azure engineer's AD password, which syncs to Entra ID.
+    From there, the engineer's team is eligible for a Tier Zero role and can reset the cloud password
+    of an AD admin, which password writeback carries back to AD."""
+    engineer = g.add("1403", "A.CLOUD", "User", description="Azure platform engineer (synced to Entra ID)")
+    g.link(engineer, "MemberOf", domain_users)
+    g.link(helpdesk, "ForceChangePassword", engineer)
+    tenant = g.add("AZTENANT-CONTOSO-DEMO", "CONTOSO (ENTRA ID)", "AZTenant", tier_zero=True)
+    pra = g.add("AZROLE-PRA-DEMO", "PRIVILEGED ROLE ADMINISTRATOR@CONTOSO", "AZRole", tier_zero=True)
+    g.link(pra, "AZPrivilegedRoleAdmin", tenant)
+    cloud_engineer = g.add("AZUSER-A.CLOUD-DEMO", "A.CLOUD@CONTOSO.COM", "AZUser")
+    cloud_admin = g.add("AZUSER-ADM.KLEE-DEMO", "ADM.KLEE@CONTOSO.COM", "AZUser")
+    team = g.add("AZGROUP-PLATFORM-DEMO", "AZURE PLATFORM TEAM@CONTOSO", "AZGroup")
+    g.link(engineer, "SyncedToEntraUser", cloud_engineer)
+    g.link(adm_klee, "SyncedToEntraUser", cloud_admin)
+    g.link(cloud_engineer, "AZMemberOf", team)
+    g.link(team, "AZRoleEligible", pra)
+    g.link(team, "AZResetPassword", cloud_admin)
+    g.link(cloud_admin, "SyncedToADUser", adm_klee)
 
 
 # --------------------------------------------------------------------------

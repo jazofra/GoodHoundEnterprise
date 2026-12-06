@@ -64,7 +64,10 @@ HasSession, AdminTo, CanRDP, CanPSRemote, ExecuteDCOM, SQLAdmin, GenericAll,
 GenericWrite, WriteDacl, WriteOwner, Owns, AllExtendedRights, AddMember, AddSelf,
 ForceChangePassword, ReadLAPSPassword, ReadGMSAPassword, AllowedToDelegate,
 AllowedToAct, AddAllowedToAct, HasSIDHistory, WriteSPN, AddKeyCredentialLink,
-DCSync, Contains, GPLink, and the ADCS ESC edges.
+DCSync, Contains, GPLink, and the ADCS ESC edges. In a hybrid tenant, when the user
+asks about Entra ID, add SyncedToEntraUser, SyncedToADUser and the traversable AZ*
+edges (AZMemberOf, AZHasRole, AZRoleEligible, AZResetPassword, AZAddSecret, AZOwns,
+AZOwner, ...); only name kinds the tenant knows, or the query is rejected.
 
 ```cypher
 MATCH p=allShortestPaths((s:Group {objectid: '<sid>'})-[:MemberOf|AdminTo|HasSession|...*1..10]->(t:Tag_Tier_Zero)) RETURN p LIMIT 100
@@ -88,6 +91,8 @@ probability:
 - HasSession: 0.6, halving every 14 days since the session was last seen.
 - WriteSPN and NTLM relays: 0.5.
 - CanRDP, CanPSRemote, ExecuteDCOM: 0.4, because a non-admin still needs local privilege escalation.
+- Entra ID: AZMemberOf and AZHasRole 1.0; SyncedToEntraUser 0.7 (MFA may block the sign-in);
+  SyncedToADUser 0.8 (needs password writeback); AZRoleEligible 0.7 (PIM); other roles 0.8–0.95.
 
 Multiply every non-structural hop by 0.95, the chance the action is not detected.
 

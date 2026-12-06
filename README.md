@@ -51,6 +51,11 @@ group synced into CyberArk retrieves the vaulted password of a Tier Zero admin. 
 is modelled as a shared approval per safe that the attacker must also win. See
 [docs/RISK_MODEL.md](docs/RISK_MODEL.md#opengraph-extensions-cyberark-mssql).
 
+Hybrid paths through Entra ID are included with `--azure`: an AD group resets the password of a user
+synced to Entra ID, whose Entra ID group holds a Tier Zero role or can reset an AD admin's cloud
+password, which writeback carries back to AD. Start nodes stay AD, and Tier Zero includes Azure's. See
+[docs/RISK_MODEL.md](docs/RISK_MODEL.md#azure-and-entra-id-hybrid-paths).
+
 Correlated defences can be declared as shared controls (`[shared_controls.NAME]` in the TOML file): one
 event, tenant-wide or per host or account (`scope`), such as Credential Guard deciding every session
 theft on a host, so a second route through the same control no longer counts as an independent chance. See
@@ -185,6 +190,7 @@ calibrated file layers on top of your configuration. See
 | — | `--risk-model probability\|goodhound`, `--detection`, `--session-half-life`, `--sort probability` |
 | — | `--domain-sid`, `--max-hops` (≤10), `--target-label`, `--include-users`, `--reuse-suffixes`, `--no-stitch`, `--one-path-per-target`, `--no-reliable-search`, `--reliable-thresholds`, `--sensitivity-trials`, `--sensitivity-spread`, `--plan-candidates`, `--concurrency`, `--rate-limit` |
 | — | `--opengraph CyberArk,MSSQL` (also traverse OpenGraph extension edges), `--dual-control-probability` |
+| — | `--azure` (also traverse Azure / Entra ID: AZ* edges and AD ↔ Entra ID sync) |
 | — | `--target-objectid` (who can reach one object, instead of Tier Zero) |
 | — | `--resume`, `--checkpoint`, `--no-checkpoint` (continue an interrupted run) |
 | — | `calibrate results.csv` (probabilities from pentest or red-team results), `--prior-weight` |

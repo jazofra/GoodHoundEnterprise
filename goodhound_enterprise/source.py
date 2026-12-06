@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from typing import Any
 
 from . import cypher
 from .backends.base import CypherExecutor, QueryError, RateLimiter, RetryableQueryError
 from .checkpoint import Checkpoint
-from .config import HUNTER_MAX_LIMIT, OPENGRAPH_EDGE_PROBABILITY, Settings
+from .config import AZURE_EDGE_PROBABILITY, HUNTER_MAX_LIMIT, OPENGRAPH_EDGE_PROBABILITY, Settings, is_azure_kind
 from .graph import Edge, Graph, Node, parse_graph, reaches_path_limit
 from .risk import cyberark_platform_key
 
@@ -31,6 +31,8 @@ class CypherGraphSource:
         self.retries = retries
         #: Answers of an interrupted run (see checkpoint.py). Set to None for live-only queries.
         self.checkpoint = checkpoint
+        self._relationship_catalog: dict[str, bool] | None = None
+        self._catalog_read = False
         self._sem = asyncio.Semaphore(settings.concurrency)
         self._limiter = RateLimiter(settings.rate_limit)
         self.queries_sent = 0
@@ -114,10 +116,7 @@ class CypherGraphSource:
         prefixes = [p.rstrip("_") for p in self.settings.opengraph if p]
         if not prefixes:
             return {}
-        catalog_fn = getattr(self.executor, "relationship_catalog", None)
-        catalog = await catalog_fn() if catalog_fn else None
-        if catalog is None:
-            catalog = {k: True for k in OPENGRAPH_EDGE_PROBABILITY}
+        catalog = await self._catalog(OPENGRAPH_EDGE_PROBABILITY)
         enabled: dict[str, list[str]] = {}
         for prefix in prefixes:
             kinds = sorted(k for k, traversable in catalog.items() if traversable and k.startswith(f"{prefix}_"))
@@ -126,6 +125,27 @@ class CypherGraphSource:
                 continue
             enabled[prefix] = self.settings.add_edges(kinds)
         return enabled
+
+    async def enable_azure(self) -> list[str]:
+        """Add the traversable Azure / Entra ID relationship kinds (AZ* and the AD <-> Entra ID sync
+        kinds), from the capability catalog like ``enable_opengraph``, or the built-in table."""
+        catalog = await self._catalog(AZURE_EDGE_PROBABILITY)
+        kinds = sorted(k for k, traversable in catalog.items() if traversable and is_azure_kind(k))
+        if not kinds:
+            log.warning("No traversable Azure relationship kinds on this tenant; ignoring --azure")
+            return []
+        return self.settings.add_edges(kinds)
+
+    async def _catalog(self, fallback: Mapping[str, float]) -> dict[str, bool]:
+        """Relationship kinds of the tenant and whether each is traversable (Hunter's capability
+        catalog), or ``fallback``'s kinds, all traversable, where there is none."""
+        if not self._catalog_read:
+            catalog_fn = getattr(self.executor, "relationship_catalog", None)
+            self._relationship_catalog = await catalog_fn() if catalog_fn else None
+            self._catalog_read = True
+        if self._relationship_catalog is None:
+            return {k: True for k in fallback}
+        return self._relationship_catalog
 
     async def dual_control_platforms(self) -> set[tuple[str, str]]:
         """(platformId, instance) of CyberArk platforms that require dual-control approval."""

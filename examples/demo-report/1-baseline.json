@@ -22,6 +22,7 @@
   "exposure_is_estimate": false,
   "skipped_start_nodes": [],
   "opengraph": {},
+  "azure_kinds": [],
   "dual_control_platforms": 0,
   "single_path_fallbacks": [],
   "possibly_truncated": [],
@@ -38,7 +39,7 @@
     "spread": 0.5,
     "spread_per_kind": {}
   },
-  "settings_fingerprint": "094449497aa9ee04",
+  "settings_fingerprint": "02ce9eb1983cb1ba",
   "settings": {
     "target_label": "Tag_Tier_Zero",
     "target_objectid": null,
@@ -51,6 +52,7 @@
     "reuse_suffixes": false,
     "stitch": true,
     "opengraph": [],
+    "azure": false,
     "dual_control_probability": 0.25,
     "reliable_search": true,
     "reliable_thresholds": [

@@ -23,7 +23,7 @@ from . import __version__, calibration, history, report
 from .analysis import AnalysisResult, analyse
 from .backends.base import QueryError
 from .checkpoint import Checkpoint
-from .config import HUNTER_MAX_HOPS, load_settings
+from .config import HUNTER_MAX_HOPS, Settings, load_settings
 from .cypher import UnsafeQueryError
 from .source import CypherGraphSource
 
@@ -292,6 +292,13 @@ def _add_run_args(run: argparse.ArgumentParser, *, default_formats: str) -> None
         "(traversable kinds come from the tenant's Hunter capability catalog)",
     )
     q.add_argument(
+        "--azure",
+        action="store_true",
+        default=None,
+        help="Also traverse Azure / Entra ID: AZ* edges and the AD <-> Entra ID sync edges (hybrid paths; "
+        "start nodes stay AD, Tier Zero includes Azure's)",
+    )
+    q.add_argument(
         "--dual-control-probability",
         type=float,
         dest="dual_control_probability",
@@ -323,12 +330,13 @@ def _add_run_args(run: argparse.ArgumentParser, *, default_formats: str) -> None
 
 
 @asynccontextmanager
-async def open_executor(args: argparse.Namespace):
+async def open_executor(args: argparse.Namespace, settings: Settings | None = None):
     backend = getattr(args, "backend", "hunter")
     if backend == "demo":
-        from .backends.demo import DemoExecutor
+        from .backends.demo import DemoExecutor, build_demo_graph
 
-        yield DemoExecutor()
+        # The demo tenant is AD only, unless Azure is traversed: then it is a hybrid tenant.
+        yield DemoExecutor(build_demo_graph(azure=settings is not None and settings.azure))
         return
     if not args.url:
         raise SystemExit("--url (or BHE_URL) is required for the hunter and rest backends")
@@ -425,6 +433,7 @@ def _settings(args: argparse.Namespace):
         reuse_suffixes=args.reuse_suffixes,
         stitch=args.stitch,
         opengraph=[p.strip() for v in args.opengraph for p in v.split(",") if p.strip()] if args.opengraph else None,
+        azure=args.azure,
         dual_control_probability=args.dual_control_probability,
         all_shortest_paths=args.all_shortest_paths,
         reliable_search=args.reliable_search,
@@ -454,7 +463,7 @@ def _finish_analysis(args: argparse.Namespace, result, formats: list[str], progr
 async def cmd_run(args: argparse.Namespace) -> int:
     settings = _settings(args)
     progress = _progress(args)
-    async with open_executor(args) as executor:
+    async with open_executor(args, settings) as executor:
         source = CypherGraphSource(executor, settings)
         result = await _analyse(args, source, args.results, progress)
     _finish_analysis(args, result, args.output_format or ["stdout", "html"], progress)
@@ -486,7 +495,7 @@ async def cmd_fleet(args: argparse.Namespace) -> int:
             from anthropic import AsyncAnthropic
         except ImportError:
             raise SystemExit("The fleet needs the Anthropic SDK: pip install 'goodhound-enterprise[fleet]'") from None
-    async with open_executor(args) as executor:
+    async with open_executor(args, settings) as executor:
         source = CypherGraphSource(executor, settings)
         results = max(args.results, args.links, args.paths)
         result = await _analyse(args, source, results, progress)

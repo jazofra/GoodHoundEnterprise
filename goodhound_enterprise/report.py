@@ -94,6 +94,8 @@ def _summary(r: AnalysisResult) -> list[tuple[str, str]]:
                 f"(x{r.settings.dual_control_probability} per approval)"
             )
         rows.append(("OpenGraph edges traversed", extensions))
+    if r.azure_kinds:
+        rows.append(("Azure / Entra ID edges traversed", f"{len(r.azure_kinds)} kinds"))
     if _probability_model(r) and r.settings.shared_controls:
         controls = "; ".join(
             f"{name} ({', '.join(c['kinds'])}; {CONTROL_SCOPE_TEXT[c.get('scope', 'tenant')]}): {float(c['probability']):g}"
@@ -414,6 +416,7 @@ def to_json(r: AnalysisResult) -> str:
         "exposure_is_estimate": r.exposure_is_estimate,
         "skipped_start_nodes": r.skipped_start_nodes,
         "opengraph": r.opengraph,
+        "azure_kinds": r.azure_kinds,
         "dual_control_platforms": r.dual_control_platforms,
         "single_path_fallbacks": r.single_path_fallbacks,
         "possibly_truncated": r.possibly_truncated,
@@ -445,6 +448,7 @@ def to_json(r: AnalysisResult) -> str:
             "reuse_suffixes": r.settings.reuse_suffixes,
             "stitch": r.settings.stitch,
             "opengraph": r.settings.opengraph,
+            "azure": r.settings.azure,
             "dual_control_probability": r.settings.dual_control_probability,
             "reliable_search": r.settings.reliable_search,
             "reliable_thresholds": r.settings.reliable_thresholds,

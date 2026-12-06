@@ -63,6 +63,10 @@ stitch = true
 # kinds are read from the tenant's Hunter capability catalog at the start of the run.
 # opengraph = ["CyberArk", "MSSQL"]
 
+# Also traverse Azure / Entra ID: AZ* edges and the AD <-> Entra ID sync edges
+# (SyncedToEntraUser, SyncedToADUser). Start nodes stay AD; Tier Zero includes Azure's.
+# azure = true
+
 # Chance of getting a CyberArk dual-control password release approved without already
 # controlling an approver. Shared by every account in the same safe.
 dual_control_probability = 0.25
@@ -83,7 +87,7 @@ replace_default_edges = false
 HasSession = 3
 CanRDP = 0          # GoodHound's value; raise it if RDP is hard to abuse in your estate
 # CoerceAndRelayNTLMToSMB = 3
-# SyncedToEntraUser = 1
+# AZResetPassword = 2
 
 # Cost overrides that depend on the target node kind ("Edge->TargetKind").
 [targeted_edges]

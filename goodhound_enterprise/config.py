@@ -212,6 +212,76 @@ OPENGRAPH_STRUCTURAL_EDGES = frozenset(
     }
 )
 
+# --------------------------------------------------------------------------
+# Azure / Entra ID (opt-in with ``azure = true`` or ``--azure``)
+# --------------------------------------------------------------------------
+# Hybrid paths: an AD user synced to Entra ID (SyncedToEntraUser), Entra roles and Azure RBAC
+# (AZ* kinds), and back to AD through password writeback (SyncedToADUser). Start nodes stay AD
+# groups (and users), and the targets are every Tier Zero node, Azure's included. As with
+# OpenGraph, the traversable kinds come from the tenant's capability catalog when it has one; this
+# table supplies calibration defaults and the kinds to use without a catalog (BloodHound's Azure
+# pathfinding kinds). Kinds without an entry use ``default_probability``.
+AZURE_EDGE_PROBABILITY: dict[str, float] = {
+    # Hybrid identity.
+    "SyncedToEntraUser": 0.7,  # the new AD password syncs, but MFA / Conditional Access may block sign-in
+    "SyncedToADUser": 0.8,  # a cloud password reset reaches AD only through password writeback
+    # Structural: membership, containment and role assignment.
+    "AZMemberOf": 1.0,
+    "AZContains": 1.0,
+    "AZHasRole": 1.0,
+    "AZRunsAs": 1.0,  # an app runs as its service principal
+    # Entra ID roles and Graph permissions over the tenant or its principals.
+    "AZGlobalAdmin": 0.95,
+    "AZPrivilegedRoleAdmin": 0.9,  # assigns itself any role
+    "AZPrivilegedAuthAdmin": 0.85,  # resets credentials and MFA of admins
+    "AZResetPassword": 0.8,  # the target's MFA may still block the sign-in
+    "AZAddMembers": 0.95,
+    "AZAddOwner": 0.9,
+    "AZAddSecret": 0.95,  # a new client secret on an app or service principal
+    "AZOwns": 0.9,
+    "AZAppAdmin": 0.9,
+    "AZCloudAppAdmin": 0.9,
+    "AZMGAddMember": 0.9,
+    "AZMGAddOwner": 0.9,
+    "AZMGAddSecret": 0.9,
+    "AZMGGrantAppRoles": 0.9,
+    "AZMGGrantRole": 0.9,
+    "AZRoleEligible": 0.7,  # PIM activation may need approval, MFA or a justification
+    "AZRoleApprover": 0.6,  # needs someone else's activation request to approve
+    # Azure resource manager (RBAC on subscriptions, resource groups and resources).
+    "AZOwner": 0.9,
+    "AZUserAccessAdministrator": 0.9,
+    "AZContributor": 0.85,
+    "AZExecuteCommand": 0.85,  # run command on a VM
+    "AZVMContributor": 0.85,
+    "AZVMAdminLogin": 0.8,
+    "AZManagedIdentity": 0.9,  # code on the resource can request the identity's tokens
+    "AZKeyVaultContributor": 0.8,  # grant itself an access policy first
+    "AZGetSecrets": 0.85,
+    "AZGetKeys": 0.8,
+    "AZGetCertificates": 0.8,
+    "AZAKSContributor": 0.8,
+    "AZAutomationContributor": 0.8,
+    "AZAvereContributor": 0.8,
+    "AZLogicAppContributor": 0.8,
+    "AZWebsiteContributor": 0.8,
+    "AZNodeResourceGroup": 0.8,
+}
+
+AZURE_STRUCTURAL_EDGES = frozenset({"AZMemberOf", "AZContains", "AZHasRole", "AZRunsAs"})
+
+#: Relationship kinds outside the AZ prefix that only exist in hybrid (AD + Entra ID) tenants.
+AZURE_HYBRID_EDGES = frozenset({"SyncedToEntraUser", "SyncedToADUser"})
+
+
+def is_azure_kind(kind: str) -> bool:
+    """An Azure / Entra ID relationship kind (``--azure``): AZ* or a hybrid sync kind."""
+    return (kind.startswith("AZ") and kind[2:3].isupper()) or kind in AZURE_HYBRID_EDGES
+
+
+#: Calibration defaults of every opt-in kind (OpenGraph and Azure).
+EXTENSION_EDGE_PROBABILITY: dict[str, float] = {**OPENGRAPH_EDGE_PROBABILITY, **AZURE_EDGE_PROBABILITY}
+
 #: Relationships into a CyberArk account that are gated by the account platform's
 #: dual-control setting (CCP retrieval by applications is not).
 DUAL_CONTROL_GATED_EDGES = frozenset({"CyberArk_HasAccessTo", "CyberArk_CanGrantAccessTo", "CyberArk_Contains"})
@@ -277,7 +347,7 @@ _NUMBER_SETTINGS = (
     "dual_control_probability",
     "sensitivity_spread",
 )
-_BOOL_SETTINGS = ("include_users", "all_shortest_paths", "reuse_suffixes", "stitch", "reliable_search")
+_BOOL_SETTINGS = ("include_users", "all_shortest_paths", "reuse_suffixes", "stitch", "reliable_search", "azure")
 _TEXT_SETTINGS = ("target_label", "target_objectid", "domain_sid", "risk_model")
 #: Settings that change how fast a run goes, or what the report adds, but not what it finds:
 #: left out of the fingerprint, so changing them does not break the trend.
@@ -335,6 +405,17 @@ REMEDIATION_HINTS: dict[str, str] = {
     "CyberArk_SyncsToGroup": "Review which AD group is mapped to this CyberArk group.",
     "CyberArk_SyncsToADUser": "Keep Tier Zero credentials in dedicated, dual-control safes.",
     "MSSQL_HasLogin": "Remove the SQL login or reduce its server privileges.",
+    "SyncedToEntraUser": "Do not sync privileged cloud identities from AD: use cloud-only admin accounts.",
+    "SyncedToADUser": "Keep Tier Zero AD accounts out of Entra ID sync, or turn off password writeback for them.",
+    "AZMemberOf": "Review the Entra ID group membership; use PIM for privileged groups.",
+    "AZHasRole": "Remove the Entra ID role assignment, or make it eligible (PIM) instead of active.",
+    "AZResetPassword": "Scope the password reset role with administrative units; protect admins with MFA.",
+    "AZAddSecret": "Remove the application administrator right or the app ownership.",
+    "AZOwns": "Remove the ownership; owners of privileged apps and groups control them.",
+    "AZOwner": "Remove the Owner role assignment, or move it to a narrower scope.",
+    "AZUserAccessAdministrator": "Remove the User Access Administrator role assignment.",
+    "AZExecuteCommand": "Restrict who can run commands on VMs that hold privileged identities.",
+    "AZManagedIdentity": "Reduce the managed identity's roles to what the workload needs.",
     "MSSQL_ExecuteOnHost": "Disable xp_cmdshell/agent jobs or run SQL Server as a low-privilege account.",
 }
 
@@ -396,6 +477,9 @@ class Settings:
     #: OpenGraph extensions to traverse, by relationship-kind prefix (e.g. "CyberArk",
     #: "MSSQL"). The traversable kinds are resolved from the tenant when the run starts.
     opengraph: list[str] = field(default_factory=list)
+    #: Also traverse Azure / Entra ID: AZ* kinds and the AD <-> Entra ID sync kinds. Start nodes stay
+    #: AD; Tier Zero targets include Azure's. The kinds are resolved from the tenant when the run starts.
+    azure: bool = False
     #: Chance of getting a password release approved when the account's CyberArk platform
     #: requires dual control: the attacker must also compromise or deceive an approver.
     dual_control_probability: float = 0.25
@@ -545,8 +629,7 @@ class Settings:
                     raise ValueError(f"{kind} is in two shared controls ({by_kind[kind].name} and {name})")
                 if kind in self.structural_edges:
                     raise ValueError(f"{where}: {kind} is structural (no attacker action), so no control applies")
-                opengraph = any(kind.startswith(f"{prefix.rstrip('_')}_") for prefix in self.opengraph if prefix)
-                if kind not in self.traversable_edges and kind not in OPENGRAPH_EDGE_PROBABILITY and not opengraph:
+                if not self.may_traverse(kind):
                     raise ValueError(f"{where}: {kind} is not a relationship kind this run traverses")
                 technique = self.technique_probability(kind)
                 if q < technique:
@@ -569,13 +652,20 @@ class Settings:
                 raise ValueError(f"[probability_spread] {key} must be between 0 and 3 (log-odds), got {value}")
             if key in self.structural_edges:
                 raise ValueError(f"[probability_spread] {key} is structural (no attacker action): nothing to vary")
-            opengraph = any(key.startswith(f"{prefix.rstrip('_')}_") for prefix in self.opengraph if prefix)
-            if key not in varied and key not in self.traversable_edges and key not in OPENGRAPH_EDGE_PROBABILITY:
-                if not opengraph:
-                    raise ValueError(
-                        f"[probability_spread] {key} is not a relationship kind this run traverses, nor one of "
-                        f"{DETECTION_FAMILY}, {AGEING_FAMILY}, cyberark-approval or shared-control-NAME"
-                    )
+            if key not in varied and not self.may_traverse(key):
+                raise ValueError(
+                    f"[probability_spread] {key} is not a relationship kind this run traverses, nor one of "
+                    f"{DETECTION_FAMILY}, {AGEING_FAMILY}, cyberark-approval or shared-control-NAME"
+                )
+
+    def may_traverse(self, kind: str) -> bool:
+        """Whether a run with these settings can traverse ``kind``: configured, or an opt-in kind
+        (OpenGraph, Azure) that is resolved from the tenant when the run starts."""
+        if kind in self.traversable_edges or kind in EXTENSION_EDGE_PROBABILITY:
+            return True
+        if self.azure and is_azure_kind(kind):
+            return True
+        return any(kind.startswith(f"{prefix.rstrip('_')}_") for prefix in self.opengraph if prefix)
 
     def spread(self, family: str) -> float:
         """Log-odds spread of one family in the sensitivity trials."""
@@ -605,14 +695,14 @@ class Settings:
 
     @property
     def structural_edges(self) -> frozenset[str]:
-        return STRUCTURAL_EDGES | OPENGRAPH_STRUCTURAL_EDGES
+        return STRUCTURAL_EDGES | OPENGRAPH_STRUCTURAL_EDGES | AZURE_STRUCTURAL_EDGES
 
     def add_edges(self, kinds: Iterable[str]) -> list[str]:
-        """Make extra (OpenGraph) relationship kinds traversable; values already set (TOML) win."""
+        """Make extra (OpenGraph, Azure) relationship kinds traversable; values already set (TOML) win."""
         added = []
         for kind in kinds:
             if kind not in self.edge_probability:
-                self.edge_probability[kind] = OPENGRAPH_EDGE_PROBABILITY.get(kind, self.default_probability)
+                self.edge_probability[kind] = EXTENSION_EDGE_PROBABILITY.get(kind, self.default_probability)
             if kind not in self.edge_costs:
                 self.edge_costs[kind] = 0 if kind in self.structural_edges else self.default_cost
             added.append(kind)
@@ -659,10 +749,10 @@ class Settings:
     def technique_probability(self, edge_kind: str) -> float:
         """The best technique probability a relationship kind has, over any target kind.
 
-        An OpenGraph kind not resolved yet counts with the default it will get (see ``add_edges``).
+        An opt-in kind not resolved yet counts with the default it will get (see ``add_edges``).
         """
         targeted = [p for key, p in self.targeted_probability.items() if key.partition("->")[0] == edge_kind]
-        base = self.edge_probability.get(edge_kind, OPENGRAPH_EDGE_PROBABILITY.get(edge_kind, self.default_probability))
+        base = self.edge_probability.get(edge_kind, EXTENSION_EDGE_PROBABILITY.get(edge_kind, self.default_probability))
         return max([base, *targeted])
 
     def reliable_kinds(self, threshold: float) -> list[str]:

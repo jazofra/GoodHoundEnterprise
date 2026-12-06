@@ -180,6 +180,8 @@ class AnalysisResult:
     single_path_fallbacks: list[str] = field(default_factory=list)
     # OpenGraph extension prefix -> relationship kinds traversed in this run.
     opengraph: dict[str, list[str]] = field(default_factory=dict)
+    # Azure / Entra ID relationship kinds traversed in this run (--azure).
+    azure_kinds: list[str] = field(default_factory=list)
     dual_control_platforms: int = 0
     #: The (platformId, instance) keys behind that count, for code that rebuilds attack graphs.
     dual_control_keys: frozenset[tuple[str, str]] = field(default_factory=frozenset, repr=False)
@@ -694,6 +696,10 @@ async def analyse(
         if any(k in DUAL_CONTROL_GATED_EDGES for kinds in opengraph.values() for k in kinds):
             dual_control = frozenset(await source.dual_control_platforms())
             progress(f"CyberArk platforms requiring dual control: {len(dual_control)}")
+    azure_kinds: list[str] = []
+    if settings.azure:
+        progress("Resolving Azure / Entra ID relationship kinds")
+        azure_kinds = await source.enable_azure()
     ctx = RiskContext(settings, started, dual_control)
 
     target: Node | None = None
@@ -836,6 +842,7 @@ async def analyse(
         skipped_start_nodes=sorted(skipped),
         single_path_fallbacks=sorted(set(source.single_path_fallbacks) - set(skipped)),
         opengraph=opengraph,
+        azure_kinds=azure_kinds,
         dual_control_platforms=len(dual_control),
         dual_control_keys=dual_control,
         possibly_truncated=sorted(set(source.possibly_truncated) - set(skipped)),

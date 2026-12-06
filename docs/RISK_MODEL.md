@@ -338,6 +338,30 @@ a dual-control account. CCP retrieval by applications (`CyberArk_CanRetrieveViaC
 because dual control does not apply to it. The approver is not traced as a separate path: if the
 attacker already controls an approver, the real chance is higher than modelled.
 
+## Azure and Entra ID (hybrid paths)
+
+Many AD paths to Tier Zero run through Entra ID. An AD group can reset the password of a user that is
+synced to Entra ID; that user's Entra ID group is eligible for a Tier Zero role, or can reset the cloud
+password of an AD admin, which password writeback carries back to AD. With `--azure` (or `azure = true`)
+those relationships are traversed: every `AZ*` kind, plus `SyncedToEntraUser` (AD user → Entra ID user)
+and `SyncedToADUser` (Entra ID user → AD user).
+
+- **Which kinds.** As for OpenGraph: the traversable kinds in the tenant's capability catalog, or,
+  without one, the built-in table (`AZURE_EDGE_PROBABILITY` in `config.py`, BloodHound's Azure pathfinding
+  kinds). Non-traversable kinds such as `AZScopedTo` are left out.
+- **Start nodes and targets.** Start nodes stay AD groups (and users with `--include-users`), and
+  exposure counts AD users. The targets are every Tier Zero node, so Entra ID roles such as Global
+  Administrator, and the tenant, count as Tier Zero next to AD's.
+- **Probabilities.** Membership, containment and role assignment are structural (`AZMemberOf`,
+  `AZContains`, `AZHasRole`, `AZRunsAs`). `SyncedToEntraUser` is 0.7: the new password syncs, but MFA or
+  Conditional Access may block the sign-in. `SyncedToADUser` is 0.8: it needs password writeback.
+  `AZRoleEligible` is 0.7, because PIM activation may need approval, MFA or a justification. Roles and
+  permissions over the tenant or its principals are 0.8 to 0.95, and Azure resource roles 0.8 to 0.9.
+  `[edge_probability]` overrides any of them, and `calibrate` accepts them once Azure is traversed.
+- **Shortest paths.** A route through Entra ID is only seen when it is as short as the shortest path to
+  the same target, or when a reliable search tier finds it (above). A writeback route to an admin that
+  the start node already reaches more directly in AD is not counted.
+
 ## Shared controls (correlated defences)
 
 Reach treats relationships as independent, but some defences are not per relationship: one Credential

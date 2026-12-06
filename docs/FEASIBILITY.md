@@ -187,8 +187,8 @@ catalogue and the result of `bloodhound_status`.
 - **"Users exposed" double-counts.** On the weakest links it is a sum over start
   groups, so users in several groups are counted more than once. It is labelled
   as such.
-- **AD only.** Azure/Entra (AZ edges, AZ Tier Zero) would need its own edge and
-  cost table.
+- **Azure / Entra ID is opt-in.** `--azure` traverses AZ edges and the AD ↔ Entra ID
+  sync edges, with its own probability table; start nodes and exposure stay AD.
 - **Long runs see dropped connections.** Multi-hour runs on large domains lose
   the streamable-HTTP session now and then. The Hunter backend reconnects with
   the cached tokens and retries the query, so a drop no longer aborts the run.
@@ -219,4 +219,5 @@ catalogue and the result of `bloodhound_status`.
 4. Enrich the weakest links with BHE finding IDs and remediation text through
    the typed tools, and add Explore links. The agent fleet ([FLEET.md](FLEET.md))
    does this through `call_bloodhound_tool` once the typed tools are known.
-5. Extend to Azure/Entra.
+5. Check the Azure probability table and Tier Zero roles against a hybrid tenant
+   (`--azure`).
