@@ -15,8 +15,10 @@ Pipeline:
 5. Per start node: the most likely path (shown), the reach probability over
    all visible paths, and risk = reach x share of users ("busiest paths").
 6. Exposure for the whole tenant, counting each user once at their best group.
-7. Weakest links: the single relationships whose removal lowers that exposure
-   the most, computed with distinct users.
+7. Weakest links: the single relationships, anywhere in the attack graphs,
+   whose removal lowers that exposure the most, computed with distinct users.
+   Then a remediation plan: the best fix, the best fix once that one is done,
+   and so on (fixes on one route overlap, so they do not add up).
 8. Calibration sensitivity: how often each busiest path and weakest link keeps
    its rank when every relationship kind's probability is varied (see
    ``sensitivity``). The trials send no queries.
@@ -60,6 +62,9 @@ MAX_SKIPPED_START_NODES = 25
 MAX_SKIPPED_FRACTION = 0.02
 
 ProgressFn = Callable[[str], None]
+
+#: Weakest links scored exactly (distinct users) before the ranking is reported as approximate.
+MAX_EXACT_LINKS = 60
 
 
 def _check_skipped(skipped: list[str], scanned: int) -> None:
@@ -118,6 +123,21 @@ class WeakLink:
 
 
 @dataclass
+class PlanStep:
+    """One fix of the remediation plan, scored once every earlier fix is done."""
+
+    link: WeakLink  # risk_reduction: exposure points this fix removes after the earlier ones
+    exposure_after: float  # exposure once this fix and every earlier one is done (exact for these fixes)
+    #: Every fix that could beat this one was scored. False: it is the best of the
+    #: ``plan_candidates`` most promising ones, and a slightly better fix may exist.
+    complete: bool = True
+
+    @property
+    def estimate(self) -> bool:
+        return self.link.estimate
+
+
+@dataclass
 class AnalysisResult:
     tenant: str
     generated_at: datetime
@@ -160,6 +180,8 @@ class AnalysisResult:
     # Calibration sensitivity: trials run (0: not computed) and the log-odds spread used.
     sensitivity_trials: int = 0
     sensitivity_spread: float = 0.0
+    # Remediation plan: the best combination of fixes, one at a time (probability model only).
+    plan: list[PlanStep] = field(default_factory=list)
     # Target-object mode: the target and how many enabled users already hold it as members.
     target: Node | None = None
     target_members: int | None = None
@@ -460,36 +482,64 @@ async def probability_weakest_links(
     total_users: int,
     exposure: float | None,
     count_users: CountUsers,
-    max_exact_links: int = 60,
+    max_exact_links: int = MAX_EXACT_LINKS,
 ) -> list[WeakLink]:
     """Rank single relationships by how much tenant exposure disappears when they are removed.
 
-    Candidates are the relationships on the shown paths. Each is scored exactly with distinct
-    users (each user at their best remaining group), which accounts for users who keep another
-    path through a different group. A cheap upper bound decides which candidates need scoring.
+    Candidates are every relationship in every start node's attack graph whose removal lowers that
+    start node's reach, not only those on the most likely paths: a route that is not the most likely
+    one still adds to the reach, so cutting it can matter more than a link on the shown path. Each is
+    scored exactly with distinct users (each user at their best remaining group), which accounts for
+    users who keep another path through a different group. A cheap upper bound decides which
+    candidates need scoring.
     """
-    if limit <= 0:
-        return []
-    sample: dict[EdgeKey, Hop] = {}
-    for row in rows:
-        for hop in row.path.hops:
-            sample.setdefault((hop.source.objectid, hop.kind, hop.target.objectid), hop)
+    links, truncated = await _rank_links(rows, limit, settings, total_users, exposure, count_users, (), max_exact_links)
+    if truncated:
+        log.warning("Weakest links: stopped after %d exact evaluations; ranking may be approximate", max_exact_links)
+        for w in links:
+            w.estimate = True
+    return links
 
-    # Reach of every start node without each candidate (only where the candidate is in its graph).
+
+async def _rank_links(
+    rows: list[PathResult],
+    limit: int,
+    settings: Settings,
+    total_users: int,
+    exposure: float | None,
+    count_users: CountUsers,
+    removed: tuple[EdgeKey, ...] = (),
+    max_exact_links: int = MAX_EXACT_LINKS,
+) -> tuple[list[WeakLink], bool]:
+    """``probability_weakest_links`` once the ``removed`` relationships are gone (``exposure`` is
+    the exposure without them). Also returns whether the exact evaluations were cut short (the
+    scores are still exact, but a link that was not scored might rank higher)."""
+    if limit <= 0:
+        return [], False
+    # Reach of every start node now, and without each relationship (only where that lowers it).
+    reach: dict[int, float] = {}
     without: dict[EdgeKey, dict[int, float]] = defaultdict(dict)
-    rough: dict[EdgeKey, float] = defaultdict(float)
+    sample: dict[EdgeKey, Hop] = {}
     for idx, row in enumerate(rows):
         if row.graph is None:
+            reach[idx] = row.reach
             continue
-        for key in row.graph.keys & sample.keys():
-            reduced = row.graph.reach(settings, exclude=[key]).probability
-            if reduced < row.reach - 1e-12:
-                without[key][idx] = reduced
-                rough[key] += (row.reach - reduced) * row.members
+        reach[idx], effects = row.graph.removal_effects(settings, removed)
+        for key, reduced in effects.items():
+            without[key][idx] = reduced
+            if key not in sample:
+                sample[key] = row.graph.hop(key)
 
-    # The group-level sum is an upper bound of the exact (distinct-user) reduction, because
-    # max(before) - max(after) <= sum(before - after). Evaluating candidates in order of that bound and
-    # stopping once the limit-th exact score beats the next bound gives the exact top list.
+    # Upper bounds of the exact (distinct-user) reduction, in users x probability. A user's loss,
+    # max(before) - max(after) over their start nodes, is at most the sum of what each of them loses,
+    # and at most the largest of those losses. Summed over users: at most sum(members x loss), and at
+    # most (users in an affected start node) x (largest loss). Evaluating candidates in order of the
+    # bound and stopping once the limit-th exact score beats the next bound gives the exact top list.
+    rough: dict[EdgeKey, float] = {}
+    for key, affected_rows in without.items():
+        losses = [(rows[i].members, reach[i] - reduced) for i, reduced in affected_rows.items()]
+        spread = min(total_users or sum(m for m, _ in losses), sum(m for m, _ in losses))
+        rough[key] = min(sum(m * d for m, d in losses), spread * max(d for _, d in losses))
     ordered = sorted(rough, key=lambda k: (-rough[k], k))
     groups = {idx: row for idx, row in enumerate(rows) if row.start_label == "Group"}
     users = {idx: row for idx, row in enumerate(rows) if row.start_label == "User"}
@@ -508,8 +558,8 @@ async def probability_weakest_links(
         estimate = False
         if exposure is not None:
             after, est = await distinct_exposure(
-                {rows[i].path.start.objectid: affected.get(i, rows[i].reach) for i in groups},
-                {rows[i].path.start.objectid: affected.get(i, rows[i].reach) for i in users},
+                {rows[i].path.start.objectid: affected.get(i, reach[i]) for i in groups},
+                {rows[i].path.start.objectid: affected.get(i, reach[i]) for i in users},
                 total_users,
                 count_users,
                 settings.exposure_levels,
@@ -533,12 +583,68 @@ async def probability_weakest_links(
                 estimate or bool(users),
             )
         )
-    if truncated:
-        log.warning("Weakest links: stopped after %d exact evaluations; ranking may be approximate", max_exact_links)
-        for w in scored:
-            w.estimate = True
     scored.sort(key=lambda w: (-(w.risk_reduction or 0.0), -w.paths, w.text))
-    return scored[:limit]
+    return scored[:limit], truncated
+
+
+async def remediation_plan(
+    rows: list[PathResult],
+    steps: int,
+    settings: Settings,
+    total_users: int,
+    exposure: float | None,
+    count_users: CountUsers,
+    first: WeakLink | None = None,
+    first_complete: bool = True,
+) -> list[PlanStep]:
+    """Greedy multi-fix plan: the best fix, then the best fix once that one is done, and so on.
+
+    Fixes do not add up: two relationships on the same route remove the same exposure, and cutting
+    one route can make an alternative route the one that matters. Each step is therefore ranked again
+    with the earlier fixes removed from every attack graph, scoring at most
+    ``settings.plan_candidates`` fixes exactly. ``first`` is the weakest link already ranked with
+    nothing removed (it is step 1). The exposure after each step is exact for the fixes chosen,
+    however the search went. The plan stops early when no single relationship removes any exposure
+    (0.01 points or more) any more.
+    """
+    if steps <= 0 or exposure is None or not total_users or settings.plan_candidates <= 0:
+        return []
+    plan: list[PlanStep] = []
+    removed: list[EdgeKey] = []
+    current = exposure
+    for n in range(steps):
+        if n == 0 and first is not None:
+            best, complete = dataclasses.replace(first, rank_held=None), first_complete
+        else:
+            ranked, truncated = await _rank_links(
+                rows, 1, settings, total_users, current, count_users, tuple(removed), settings.plan_candidates
+            )
+            if not ranked:
+                break
+            best, complete = ranked[0], not truncated
+        if (best.risk_reduction or 0.0) < 0.01:
+            break
+        removed.append((best.hop.source.objectid, best.hop.kind, best.hop.target.objectid))
+        after, estimate = await _exposure_without(rows, settings, total_users, count_users, tuple(removed))
+        if after is None:
+            break
+        best.estimate = best.estimate or estimate
+        current = after
+        plan.append(PlanStep(best, round(after, 2), complete))
+    return plan
+
+
+async def _exposure_without(
+    rows: list[PathResult], settings: Settings, total_users: int, count_users: CountUsers, removed: tuple[EdgeKey, ...]
+) -> tuple[float | None, bool]:
+    reach = {id(r): r.reach if r.graph is None else r.graph.reach(settings, removed).probability for r in rows}
+    return await distinct_exposure(
+        {r.path.start.objectid: reach[id(r)] for r in rows if r.start_label == "Group"},
+        {r.path.start.objectid: reach[id(r)] for r in rows if r.start_label == "User"},
+        total_users,
+        count_users,
+        settings.exposure_levels,
+    )
 
 
 # --------------------------------------------------------------------------
@@ -638,6 +744,7 @@ async def analyse(
     exposure: float | None = None
     exposure_estimate = False
     candidates: list[WeakLink] = []
+    plan: list[PlanStep] = []
     if probability_model:
         progress("Computing exposure with distinct users")
         exposure, exposure_estimate = await distinct_exposure(
@@ -650,8 +757,20 @@ async def analyse(
         progress("Ranking weakest links by exposure removed")
         # The sensitivity check compares the shown links with the next ones too: score twice as many.
         scored = results * 2 if settings.sensitivity_trials else results
-        candidates = await probability_weakest_links(rows, scored, settings, total_users, exposure, count_users)
+        candidates, truncated = await _rank_links(rows, scored, settings, total_users, exposure, count_users)
+        first = dataclasses.replace(candidates[0]) if candidates else None  # before the flag below
+        if truncated:
+            log.warning(
+                "Weakest links: stopped after %d exact evaluations; ranking may be approximate", MAX_EXACT_LINKS
+            )
+            for w in candidates:
+                w.estimate = True
         weakest = candidates[: max(0, results)]
+        if first is not None and settings.plan_candidates:
+            progress("Building the remediation plan (each fix ranked after the earlier ones)")
+            plan = await remediation_plan(
+                rows, results, settings, total_users, exposure, count_users, first, first_complete=not truncated
+            )
     else:
         weakest = goodhound_weakest_links(rows, results)
 
@@ -698,6 +817,7 @@ async def analyse(
         reliable_search_unavailable=source.reliable_search_unsupported,
         sensitivity_trials=trials,
         sensitivity_spread=settings.sensitivity_spread if trials else 0.0,
+        plan=plan,
         target=target,
         target_members=target_members,
     )

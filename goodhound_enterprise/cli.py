@@ -266,6 +266,12 @@ def _add_run_args(run: argparse.ArgumentParser, *, default_formats: str) -> None
         help="Spread of each relationship kind's log-odds in those trials (default 0.5, about x1.6 either way)",
     )
     q.add_argument(
+        "--plan-candidates",
+        type=_count(0),
+        help="Candidate fixes scored exactly per remediation plan step (default 15, 0 = no plan; "
+        "each scoring can take a few distinct-user counts)",
+    )
+    q.add_argument(
         "--opengraph",
         action="append",
         metavar="PREFIX[,PREFIX]",
@@ -412,6 +418,7 @@ def _settings(args: argparse.Namespace):
         reliable_threshold=args.reliable_threshold,
         sensitivity_trials=args.sensitivity_trials,
         sensitivity_spread=args.sensitivity_spread,
+        plan_candidates=args.plan_candidates,
     )
 
 

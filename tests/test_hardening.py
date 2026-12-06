@@ -95,11 +95,12 @@ def test_cli_reports_bad_input_without_a_traceback(tmp_path, capsys):
 
 
 def test_cli_run_writes_every_format(tmp_path, capsys):
-    args = ["run", "--backend", "demo", "--db", str(tmp_path / "h.db"), "-d", str(tmp_path)]
+    args = ["run", "--backend", "demo", "--rate-limit", "0", "--db", str(tmp_path / "h.db"), "-d", str(tmp_path)]
     assert cli.main([*args, "-o", "stdout", "-o", "json", "-o", "csv", "-o", "md", "-o", "html"]) == 0
     out = capsys.readouterr()
-    assert "BUSIEST PATHS" in out.out and "First run for this tenant" in out.out
+    assert "BUSIEST PATHS" in out.out and "First run for this tenant" in out.out and "REMEDIATION PLAN" in out.out
     assert sorted(p.suffix for p in tmp_path.iterdir() if p.suffix != ".db") == [
+        ".csv",
         ".csv",
         ".csv",
         ".csv",

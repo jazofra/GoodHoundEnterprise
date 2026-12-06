@@ -108,6 +108,10 @@ class AttackGraph:
         self._samples: list[int] | None = None
         self._hits: dict[int, int] = {}
         self._sample_groups: list[tuple[dict[str, int], int]] | None = None
+        #: Edge indices of each relationship (one, unless the same key was passed twice).
+        self._by_key: dict[EdgeKey, int] = {}
+        for i, e in enumerate(self.edges):
+            self._by_key[e.key] = self._by_key.get(e.key, 0) | 1 << i
 
     # ------------------------------------------------------------------ construction
 
@@ -163,7 +167,14 @@ class AttackGraph:
 
     @property
     def keys(self) -> set[EdgeKey]:
-        return {e.key for e in self.edges}
+        return set(self._by_key)
+
+    def hop(self, key: EdgeKey) -> Hop:
+        """One relationship of this graph as a hop (its probability on its own, gates included)."""
+        return self._hop(self.edges[(self._by_key[key] & -self._by_key[key]).bit_length() - 1])
+
+    def _hop(self, e: GEdge) -> Hop:
+        return Hop(self.nodes[e.src], e.kind, self.nodes[e.dst], e.p_eff, e.last_seen)
 
     # ------------------------------------------------------------------ paths
 
@@ -198,7 +209,7 @@ class AttackGraph:
         cost, oid, events = 0, end, 0
         while oid != self.start.objectid:
             e = self.edges[parent[oid]]
-            hops.append(Hop(self.nodes[e.src], e.kind, self.nodes[e.dst], e.p_eff, e.last_seen))
+            hops.append(self._hop(e))
             cost += e.cost
             events |= self._edge_events[parent[oid]]
             oid = e.src
@@ -228,8 +239,10 @@ class AttackGraph:
         self._path_events = [self._events_of(m) for m in paths]
 
     def _excluded_mask(self, exclude: Iterable[EdgeKey]) -> int:
-        keys = set(exclude)
-        return sum(1 << i for i, e in enumerate(self.edges) if e.key in keys)
+        mask = 0
+        for key in exclude:
+            mask |= self._by_key.get(key, 0)
+        return mask
 
     def reach(self, settings: Settings, exclude: Iterable[EdgeKey] = ()) -> Reach:
         """Probability that at least one visible path to Tier Zero works."""
@@ -269,6 +282,61 @@ class AttackGraph:
             den += w * members.bit_count()
         return num / den if den else 0.0
 
+    def removal_effects(
+        self, settings: Settings, exclude: Iterable[EdgeKey] = ()
+    ) -> tuple[float, dict[EdgeKey, float]]:
+        """Reach without ``exclude``, and the reach once each further relationship is removed too.
+
+        Only relationships whose removal lowers the reach are returned, so every relationship of the
+        graph is a candidate fix, not only those on the most likely path. Exact graphs recompute the
+        union once per distinct set of paths a relationship cuts. Monte Carlo graphs only search again
+        the samples whose *witness* (the one working path found for them) uses the relationship: any
+        other sample keeps its witness, so it still reaches Tier Zero. The results are the same as
+        calling ``reach(exclude=[*exclude, key])`` for every key, and are cached the same way.
+        """
+        if self._paths is None:
+            self._enumerate(settings.exact_path_limit)
+        assert self._paths is not None
+        excluded = self._excluded_mask(exclude)
+        candidates = {key: mask for key, mask in self._by_key.items() if not mask & excluded}
+        effects: dict[EdgeKey, float] = {}
+        if not self._paths_overflow:
+            live = [(m, ev) for m, ev in zip(self._paths, self._path_events, strict=True) if not m & excluded]
+            now = _union_probability([ev for _, ev in live], self._event_p)
+            by_cut: dict[int, list[EdgeKey]] = defaultdict(list)
+            for key, mask in candidates.items():
+                cut = sum(1 << j for j, (m, _) in enumerate(live) if m & mask)
+                if cut:
+                    by_cut[cut].append(key)
+            for cut, keys in by_cut.items():
+                left = _union_probability([ev for j, (_, ev) in enumerate(live) if not cut >> j & 1], self._event_p)
+                if left < now - 1e-12:
+                    effects.update(dict.fromkeys(keys, left))
+            return now, effects
+        samples = settings.monte_carlo_samples
+        draws = self._draws(samples)
+        hits = self._sample_hits(excluded, samples)
+        witnessed: dict[int, int] = defaultdict(int)  # edge index -> samples whose witness uses it
+        for s in _bits(hits):
+            witness = self._witness(draws[s], excluded)
+            assert witness is not None
+            for i in _bits(witness):
+                witnessed[i] |= 1 << s
+        for key, mask in candidates.items():
+            exposed = 0
+            for i in _bits(mask):
+                exposed |= witnessed.get(i, 0)
+            if not exposed:
+                continue
+            removed = excluded | mask
+            kept = self._hits.get(removed)
+            if kept is None:
+                lost = sum(1 << s for s in _bits(exposed) if self._witness(draws[s], removed) is None)
+                kept = self._hits[removed] = hits & ~lost
+            if kept != hits:
+                effects[key] = kept.bit_count() / samples
+        return hits.bit_count() / samples, effects
+
     def _events_of(self, edge_mask: int) -> int:
         events = 0
         while edge_mask:
@@ -299,21 +367,28 @@ class AttackGraph:
         draws = self._draws(samples)
         if excluded in self._hits:
             return self._hits[excluded]
-        hits = 0
-        for s, events in enumerate(draws):
-            stack, seen = [self.start.objectid], {self.start.objectid}
-            while stack:
-                oid = stack.pop()
-                if oid in self.terminals:
-                    hits |= 1 << s
-                    break
-                for i in self.out.get(oid, ()):
-                    ev = self._edge_events[i]
-                    if events & ev == ev and not excluded >> i & 1 and self.edges[i].dst not in seen:
-                        seen.add(self.edges[i].dst)
-                        stack.append(self.edges[i].dst)
+        hits = sum(1 << s for s, events in enumerate(draws) if self._witness(events, excluded) is not None)
         self._hits[excluded] = hits
         return hits
+
+    def _witness(self, events: int, excluded: int) -> int | None:
+        """Edges (bitmask) of one path to Tier Zero that works in this sample, or None."""
+        start = self.start.objectid
+        stack, via = [start], {start: -1}
+        while stack:
+            oid = stack.pop()
+            if oid in self.terminals:
+                path = 0
+                while via[oid] >= 0:
+                    path |= 1 << via[oid]
+                    oid = self.edges[via[oid]].src
+                return path
+            for i in self.out.get(oid, ()):
+                ev = self._edge_events[i]
+                if events & ev == ev and not excluded >> i & 1 and self.edges[i].dst not in via:
+                    via[self.edges[i].dst] = i
+                    stack.append(self.edges[i].dst)
+        return None
 
     def _groups(self, samples: int) -> list[tuple[dict[str, int], int]]:
         """Samples grouped by how many events of each family happened in them (importance weights)."""
@@ -345,6 +420,14 @@ def graph_edges(graph: Graph, make: EdgeFactory, allowed: Iterable[str]) -> tupl
             continue
         edges.append(make(src.objectid, e, dst))
     return nodes, edges
+
+
+def _bits(mask: int) -> Iterable[int]:
+    """Indices of the set bits, lowest first."""
+    while mask:
+        low = mask & -mask
+        yield low.bit_length() - 1
+        mask ^= low
 
 
 def shift_odds(p: float, shift: float) -> float:

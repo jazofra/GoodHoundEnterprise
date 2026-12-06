@@ -100,9 +100,30 @@ bound and is flagged as an estimate.
 relationship deleted, recomputed with distinct users. A user who still has another route keeps it, so
 fixing a link only counts for the users it actually protects.
 
-To keep the ranking cheap and exact, candidates are scored in order of an upper bound (summed group-level
-reductions; `max(before) − max(after) ≤ Σ(before − after)`). Scoring stops once the k-th exact score
-beats the next candidate's bound.
+Every relationship in every start node's attack graph is a candidate, not only those on the most likely
+paths. A route that is not the most likely one still adds to the reach: when three reliable ACL hops
+become Domain Users' most likely path, its RDP right still carries a second route, and removing it can
+matter more than a link on any path shown. The reach without each relationship comes from the attack
+graph in memory. Exact graphs recompute the union once per distinct set of paths a relationship cuts.
+Monte Carlo graphs keep one working path (a *witness*) per sample that reaches Tier Zero; removing a
+relationship can only change the samples whose witness uses it, so only those are searched again.
+
+To keep the ranking cheap and exact, candidates are scored in order of an upper bound and scoring stops
+once the k-th exact score beats the next candidate's bound. A user's loss, `max(before) − max(after)` over
+their start nodes, is at most the sum of what each start node loses and at most the largest of those
+losses. So the bound is the smaller of Σ(members × loss) and (users in an affected start node) × (largest
+loss). After 60 exact scores the ranking is reported as approximate.
+
+**Remediation plan.** Fixes do not add up. Two relationships on one route remove the same exposure, and
+cutting one route makes the others matter more. The plan is therefore greedy: step 1 is the top weakest
+link, step 2 is the best fix once step 1 is done, and so on, each ranked again with the earlier fixes
+removed from every attack graph. Each step reports the exposure it removes and the exposure left after
+it. The exposure left is exact for the fixes chosen, so the plan is a reliable statement of what those
+fixes achieve together. Whether a step is the best possible depends on the search: each step after the
+first scores at most `plan_candidates` fixes exactly (default 15, most promising first), and a step that
+stopped there is marked `~`. The plan has as many steps as `--results` and stops early once no single
+relationship removes 0.01 points. Greedy is not always optimal (two fixes that only work together are
+not found), but each step is the best single move from where the previous ones leave the tenant.
 
 **7. Rank held (calibration sensitivity).** The probabilities are calibration defaults, so a ranking is
 only as good as its robustness to them. Each run re-ranks the busiest paths and the weakest links under
@@ -144,6 +165,9 @@ this tenant. An item at 60% sits among near-equals, so its order says little.
   0.217 to 0, which is 13.4 points of exposure.
 - **SQL01's session ranks lower,** even though six start nodes' graphs contain it. Its users mostly keep
   another route.
+- **The remediation plan** puts SQL01's session second, at about 9.7 points instead of 6: once the
+  Domain Users route is cut, the users whose only other route runs through SQL01 lose their fallback.
+  FINANCE's ESC1 and Workstation Admins' local admin right follow, and four fixes take exposure to 0.
 
 ## Default technique probabilities
 
@@ -350,10 +374,12 @@ target's current members are reported separately and are not start nodes.
   only when its start node has no path left, and "new" only when its start node had none before.
 - **Query cost.** The model adds queries: one reliable-relationship search per start node whose shortest
   paths contain an unreliable hop, one distinct-user count per reach level, plus a few per scored link.
-  The demo tenant's sample report needs 67 queries instead of the GoodHound model's 26: 8 of them are
-  reliable-relationship searches, 3 score the extra links for Rank Held, and 2 are for stitching (in
-  both). On a real tenant the reliable searches can add up to one query per
-  group with a path; the counts add tens to a few hundred.
+  The demo tenant's sample report needs 68 queries instead of the GoodHound model's 26: 8 of them are
+  reliable-relationship searches, 3 score the extra links for Rank Held, 1 is for the remediation plan,
+  and 2 are for stitching (in both). On a real tenant the reliable searches can add up to one query per
+  group with a path; the counts add tens to a few hundred. The plan scores at most
+  (`--results` − 1) × `plan_candidates` links: on a dense synthetic tenant with 250 groups that added
+  about 360 counts; `--plan-candidates 0` turns it off.
 
 ## Legacy mode
 

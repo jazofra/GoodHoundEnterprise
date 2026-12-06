@@ -11,11 +11,12 @@
 | Non-Tier Zero users with a path | 386 |
 | % of enabled non-Tier Zero users with a path | 100.0% |
 | Probability-weighted exposure | 35.84% |
+| Exposure after the remediation plan | 0.0% after 4 fixes (see the plan) |
 | Start nodes with a path (total paths) | 9 |
 | History | First run for this tenant: baseline recorded |
 | Start nodes also searched over reliable relationships | 8: their shortest paths use a relationship below 0.8 probability, so longer reliable paths were looked for too |
 | Calibration sensitivity | 100 trials, each relationship kind's odds multiplied by e^N(0, 0.5) (about x1.6 either way). Rank Held = share of trials in which an item keeps its rank or a better one |
-| Queries sent | 67 |
+| Queries sent | 68 |
 
 ## Busiest paths
 | # | Starting Node | Users | % of Users | Hops | Paths | Path Prob. | Reach Prob. | Risk | Rank Held | Path |
@@ -46,3 +47,13 @@ _Risk = reach probability x users in the starting node / all enabled non-Tier Ze
 | 5 | SQL ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL | 3 | 69 | 3.45 pts | 68% | Remove local admin rights; use LAPS and least privilege. |
 
 _Exposure removed = how far probability-weighted exposure drops if only this relationship is removed, counting each user once at their best remaining path. Users = distinct users whose risk depends on it. * = estimate._
+
+## Remediation plan
+| Step | Fix | Exposure Removed | Exposure After | Suggested Action |
+|---|---|---|---|---|
+| 1 | APP01.CONTOSO.LOCAL - HasSession -> ADM.KLEE@CONTOSO.LOCAL | 12.85 pts | 22.99% | Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions). |
+| 2 | SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL | 9.73 pts | 13.26% | Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions). |
+| 3 | FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL | 8.42 pts | 4.84% | Fix the vulnerable certificate template (ESC1). |
+| 4 | WORKSTATION ADMINS@CONTOSO.LOCAL - AdminTo -> WS-ADMIN01.CONTOSO.LOCAL | 4.84 pts | 0.00% | Remove local admin rights; use LAPS and least privilege. |
+
+_Each fix is chosen once the earlier ones are done, so it can remove more or less than it does on its own (fixes on one route overlap; cutting one route makes the others matter more). Exposure after = exposure once every fix up to that step is done._

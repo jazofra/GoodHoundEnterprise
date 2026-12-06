@@ -190,6 +190,17 @@ def synthesis_input(result: AnalysisResult, cards: list[Card]) -> str:
                 }
                 for w in result.weakest
             ],
+            # Fixes in order, each scored once the earlier ones are done (they do not add up).
+            "remediation_plan": [
+                {
+                    "step": i,
+                    "link": step.link.text,
+                    "exposure_removed_points": step.link.risk_reduction,
+                    "exposure_after_percent": step.exposure_after,
+                    "best_of_all_candidates": step.complete,
+                }
+                for i, step in enumerate(result.plan, 1)
+            ],
         },
         "cards": [
             {

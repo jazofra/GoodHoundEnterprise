@@ -10,6 +10,7 @@
     "Non-Tier Zero users with a path": "147",
     "% of enabled non-Tier Zero users with a path": "38.1%",
     "Probability-weighted exposure": "22.99%",
+    "Exposure after the remediation plan": "0.0% after 3 fixes (see the plan)",
     "Start nodes with a path (total paths)": "8",
     "Previous run": "2026-11-06T18:42:59+00:00",
     "New paths since last run": "0",
@@ -18,7 +19,7 @@
     "Exposure at previous run": "35.84%",
     "Start nodes also searched over reliable relationships": "7: their shortest paths use a relationship below 0.8 probability, so longer reliable paths were looked for too",
     "Calibration sensitivity": "100 trials, each relationship kind's odds multiplied by e^N(0, 0.5) (about x1.6 either way). Rank Held = share of trials in which an item keeps its rank or a better one",
-    "Queries sent": "56"
+    "Queries sent": "57"
   },
   "risk_model": "probability",
   "exposure": 22.99,
@@ -55,7 +56,8 @@
     "dual_control_probability": 0.25,
     "reliable_search": true,
     "reliable_threshold": 0.8,
-    "shared_controls": {}
+    "shared_controls": {},
+    "plan_candidates": 15
   },
   "busiest_paths": [
     {
@@ -353,6 +355,47 @@
       "rank_held": 53.0,
       "hint": "Remove local admin rights; use LAPS and least privilege.",
       "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1203'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1302'}) RETURN p LIMIT 1"
+    }
+  ],
+  "remediation_plan": [
+    {
+      "step": 1,
+      "link": "SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
+      "source": "S-1-5-21-1004336348-1177238915-682003330-1302",
+      "kind": "HasSession",
+      "target": "S-1-5-21-1004336348-1177238915-682003330-1105",
+      "exposure_removed": 9.73,
+      "exposure_after": 13.26,
+      "estimate": false,
+      "complete": true,
+      "hint": "Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions).",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1302'})-[:HasSession]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1105'}) RETURN p LIMIT 1"
+    },
+    {
+      "step": 2,
+      "link": "FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL",
+      "source": "S-1-5-21-1004336348-1177238915-682003330-1207",
+      "kind": "ADCSESC1",
+      "target": "S-1-5-21-1004336348-1177238915-682003330",
+      "exposure_removed": 8.42,
+      "exposure_after": 4.84,
+      "estimate": false,
+      "complete": true,
+      "hint": "Fix the vulnerable certificate template (ESC1).",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1207'})-[:ADCSESC1]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330'}) RETURN p LIMIT 1"
+    },
+    {
+      "step": 3,
+      "link": "WORKSTATION ADMINS@CONTOSO.LOCAL - AdminTo -> WS-ADMIN01.CONTOSO.LOCAL",
+      "source": "S-1-5-21-1004336348-1177238915-682003330-1209",
+      "kind": "AdminTo",
+      "target": "S-1-5-21-1004336348-1177238915-682003330-1301",
+      "exposure_removed": 4.84,
+      "exposure_after": 0.0,
+      "estimate": false,
+      "complete": true,
+      "hint": "Remove local admin rights; use LAPS and least privilege.",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1209'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1301'}) RETURN p LIMIT 1"
     }
   ],
   "all_paths": [

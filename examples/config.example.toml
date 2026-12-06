@@ -44,6 +44,11 @@ reliable_threshold = 0.8
 sensitivity_trials = 100
 sensitivity_spread = 0.5
 
+# Remediation plan: the best fix, then the best fix once that one is done, and so on
+# (fixes on one route overlap, so they do not add up). Each step after the first scores
+# at most this many candidate fixes exactly, which takes distinct-user counts. 0 = no plan.
+plan_candidates = 15
+
 # Let intermediate groups reuse another group's path: fewer queries, but their
 # reach can be underestimated.
 reuse_suffixes = false

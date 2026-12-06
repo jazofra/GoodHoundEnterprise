@@ -229,6 +229,7 @@ _INT_SETTINGS = (
     "monte_carlo_samples",
     "exposure_levels",
     "sensitivity_trials",
+    "plan_candidates",
 )
 _NUMBER_SETTINGS = (
     "rate_limit",
@@ -243,7 +244,9 @@ _BOOL_SETTINGS = ("include_users", "all_shortest_paths", "reuse_suffixes", "stit
 _TEXT_SETTINGS = ("target_label", "target_objectid", "domain_sid", "risk_model")
 #: Settings that change how fast a run goes, or what the report adds, but not what it finds:
 #: left out of the fingerprint, so changing them does not break the trend.
-_NOT_FINGERPRINTED = frozenset({"concurrency", "rate_limit", "page_size", "sensitivity_trials", "sensitivity_spread"})
+_NOT_FINGERPRINTED = frozenset(
+    {"concurrency", "rate_limit", "page_size", "sensitivity_trials", "sensitivity_spread", "plan_candidates"}
+)
 
 # GoodHound priced some rights higher when the target is a Domain object.
 # Keys are "EdgeKind->TargetKind".
@@ -363,6 +366,10 @@ class Settings:
     #: weakest links for the comparison can add a few distinct-user counts. 0 turns it off.
     sensitivity_trials: int = 100
     sensitivity_spread: float = 0.5
+    #: Remediation plan: after the first fix (the top weakest link), each step scores at most this
+    #: many candidate fixes exactly, the most promising first, and takes the best. Scoring takes
+    #: distinct-user counts, so this caps the plan's queries. 0 turns the plan off.
+    plan_candidates: int = 15
     #: Correlated defences: name -> {"kinds": [...], "probability": q}. One tenant-wide control (for
     #: example Credential Guard for HasSession) decides every relationship of those kinds at once:
     #: q is the chance it does not stop them. Each such relationship keeps its probability p (it
@@ -442,6 +449,8 @@ class Settings:
                 raise ValueError(f"Probability for {name} must be between 0 and 1, got {value}")
         if self.session_half_life_days < 0:
             raise ValueError("session_half_life_days must be >= 0")
+        if not 0 <= self.plan_candidates <= 1000:
+            raise ValueError("plan_candidates must be between 0 (no remediation plan) and 1000")
         if not 0 <= self.sensitivity_trials <= 10_000:
             raise ValueError("sensitivity_trials must be between 0 (off) and 10000")
         if not 0.0 <= self.sensitivity_spread <= 3.0:

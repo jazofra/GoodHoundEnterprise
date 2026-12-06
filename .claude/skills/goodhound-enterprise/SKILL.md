@@ -113,8 +113,14 @@ best group:
 
 **Weakest links** = the relationships whose removal lowers exposure the most. Recompute each affected
 group's reach without the link, then recompute exposure the same way. Users who keep another route
-don't count. Do not rank by how many paths contain a link: that ranks a link behind a path to 100% of
-users below a session link shared by a few small groups.
+don't count. Consider every relationship on every route you fetched, not only the most likely path:
+a second route still adds to the reach. Do not rank by how many paths contain a link: that ranks a
+link behind a path to 100% of users below a session link shared by a few small groups.
+
+**Fixes do not add up.** Two links on one route remove the same exposure, and cutting one route makes
+the others matter more. For a plan, take the best fix, recompute with it removed, take the next best,
+and so on. A goodhound-enterprise report gives this as its **Remediation plan**, with the exposure left
+after each step: use its order and numbers.
 
 **Robustness.** The probabilities are defaults, not measurements. When two items are within a few points
 of each other, say that their order depends on the calibration. A goodhound-enterprise report gives this
@@ -135,8 +141,8 @@ Produce three tables, then a plan:
 3. **Weakest links** (top 5): the relationship, start nodes that depend on it, distinct users, and
    exposure removed (points).
 
-Then a **remediation plan** in priority order. For every weakest link, say what to
-change (remove the ACE, the membership, the session or the local admin right), who
+Then a **remediation plan** in priority order (the report's plan order when there is one). For
+every fix, say what to change (remove the ACE, the membership, the session or the local admin right), who
 probably owns it, and the expected effect ("breaks N of M paths, roughly X users").
 Where a matching BloodHound Enterprise finding exists, use its remediation text,
 cite it, and do not invent your own.

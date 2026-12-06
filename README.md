@@ -18,7 +18,11 @@ It answers GoodHound's questions:
   visible paths, and a risk score. The risk is the expected share of users whose
   compromise reaches Tier Zero through that node.
 - **Weakest links.** Which single relationships remove the most exposure when deleted?
-  This is counted with distinct users, so users who keep another route don't inflate it.
+  Every relationship on every visible route is a candidate, not only those on the most likely
+  paths. This is counted with distinct users, so users who keep another route don't inflate it.
+- **Remediation plan.** Which fixes, in which order? Fixes don't add up (two links on one route
+  remove the same exposure; cutting one route makes the others matter more), so each step is the
+  best fix once the earlier ones are done, with the exposure left after it.
 - **Exposure and trend.** What share of users can reach Tier Zero, weighted by
   probability and with each user counted once? What changed since the last run, and
   which paths are no longer seen?
@@ -137,7 +141,9 @@ RDP right. In the baseline, the two links behind that path top the weakest links
 points of exposure each (Rank Held 91% and 96%). After the fix, exposure drops from 35.84% to
 22.99%, exactly as predicted, and SQL01's session becomes the new top link because its users no
 longer have a fallback route. Its Rank Held is only 71%: FINANCE's ESC1 template is close behind,
-so which of the two comes first depends on the calibration.
+so which of the two comes first depends on the calibration. The baseline's remediation plan saw
+this coming: its step 2 is SQL01's session at 9.73 points, although on its own it removes only
+6.03, and four fixes take exposure to 0.
 
 ### Calibrating the probabilities
 
@@ -172,7 +178,7 @@ calibrated file layers on top of your configuration. See
 | `-sch` schema file (Cypher writes) | `-c config.toml` (repeatable, later files win): edge costs, probabilities, target label, limits (read-only) |
 | `--db-skip`, `-sqlpath` | `--db-skip`, `--db` |
 | — | `--risk-model probability\|goodhound`, `--detection`, `--session-half-life`, `--sort probability` |
-| — | `--domain-sid`, `--max-hops` (≤10), `--target-label`, `--include-users`, `--reuse-suffixes`, `--no-stitch`, `--one-path-per-target`, `--no-reliable-search`, `--reliable-threshold`, `--sensitivity-trials`, `--sensitivity-spread`, `--concurrency`, `--rate-limit` |
+| — | `--domain-sid`, `--max-hops` (≤10), `--target-label`, `--include-users`, `--reuse-suffixes`, `--no-stitch`, `--one-path-per-target`, `--no-reliable-search`, `--reliable-threshold`, `--sensitivity-trials`, `--sensitivity-spread`, `--plan-candidates`, `--concurrency`, `--rate-limit` |
 | — | `--opengraph CyberArk,MSSQL` (also traverse OpenGraph extension edges), `--dual-control-probability` |
 | — | `--target-objectid` (who can reach one object, instead of Tier Zero) |
 | — | `--resume`, `--checkpoint`, `--no-checkpoint` (continue an interrupted run) |

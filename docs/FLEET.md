@@ -24,7 +24,7 @@ reproducible, which breaks run-to-run trends.
 |---|---|---|---|
 | Link investigator | Top-N weakest link (`--links`, default 5) | Does the relationship still exist? What are both ends for? What would the fix break, and who owns it? What path remains afterwards? Is there a matching BHE finding? | `claude-sonnet-5-5`, effort `medium` |
 | Path validator | Top-N busiest path (`--paths`, default 3) | Does every hop still exist, and is it fresh? Is the path realistic? Which single hop is the best cut? What remains afterwards? | `claude-sonnet-5-5`, effort `medium` |
-| Lead | Run | Merges the cards into at most 8 actions ordered by the exposure each removes, an executive summary and caveats | `claude-opus-5-5`, effort `high` |
+| Lead | Run | Merges the cards into at most 8 actions ordered by the exposure each removes, following the analysis's remediation plan (each fix scored once the earlier ones are done), an executive summary and caveats | `claude-opus-5-5`, effort `high` |
 
 Each analyst returns a **remediation card**, a JSON object enforced with structured outputs:
 
