@@ -10,19 +10,23 @@
     "Non-Tier Zero users with a path": "147",
     "% of enabled non-Tier Zero users with a path": "38.1%",
     "Probability-weighted exposure": "22.99%",
+    "Exposure after the remediation plan": "0.0% after 3 fixes (see the plan)",
     "Start nodes with a path (total paths)": "8",
     "Previous run": "2026-11-06T18:42:59+00:00",
     "New paths since last run": "0",
     "% of paths seen before": "100.0%",
     "Paths no longer seen": "1",
-    "Exposure at previous run": "35.84%",
-    "Queries sent": "49"
+    "Exposure at previous run": "38.97%",
+    "Start nodes also searched over reliable relationships": "7 (7 searches): their shortest paths use a relationship below a reliability tier (0.8 and 0.6), so longer paths over the kinds at or above it were looked for too",
+    "Calibration sensitivity": "100 trials, the odds of each relationship kind, of not being detected and of an aged session still working multiplied by e^N(0, 0.5) (about x1.6 either way). Rank Held = share of trials in which an item keeps its rank or a better one",
+    "Queries sent": "57"
   },
   "risk_model": "probability",
   "exposure": 22.99,
   "exposure_is_estimate": false,
   "skipped_start_nodes": [],
   "opengraph": {},
+  "azure_kinds": [],
   "dual_control_platforms": 0,
   "single_path_fallbacks": [],
   "possibly_truncated": [],
@@ -30,7 +34,16 @@
   "hop_limited": [],
   "stitch_unavailable": false,
   "resumed_queries": 0,
-  "settings_fingerprint": "1efc8cd6db339a55",
+  "reliable_searches": 7,
+  "reliable_search_start_nodes": 7,
+  "reliable_search_failed": [],
+  "reliable_search_unavailable": false,
+  "sensitivity": {
+    "trials": 100,
+    "spread": 0.5,
+    "spread_per_kind": {}
+  },
+  "settings_fingerprint": "02ce9eb1983cb1ba",
   "settings": {
     "target_label": "Tag_Tier_Zero",
     "target_objectid": null,
@@ -43,7 +56,15 @@
     "reuse_suffixes": false,
     "stitch": true,
     "opengraph": [],
-    "dual_control_probability": 0.25
+    "azure": false,
+    "dual_control_probability": 0.25,
+    "reliable_search": true,
+    "reliable_thresholds": [
+      0.8,
+      0.6
+    ],
+    "shared_controls": {},
+    "plan_candidates": 15
   },
   "busiest_paths": [
     {
@@ -64,6 +85,7 @@
       "visible_paths": 1,
       "reach_exact": true,
       "risk": 8.42,
+      "rank_held": 77.0,
       "path": "FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL",
       "edges": [
         {
@@ -95,6 +117,7 @@
       "visible_paths": 2,
       "reach_exact": true,
       "risk": 7.42,
+      "rank_held": 83.0,
       "path": "IT SUPPORT@CONTOSO.LOCAL - MemberOf -> WORKSTATION ADMINS@CONTOSO.LOCAL - AdminTo -> WS-ADMIN01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -142,6 +165,7 @@
       "visible_paths": 1,
       "reach_exact": true,
       "risk": 7.03,
+      "rank_held": 99.0,
       "path": "DEVELOPERS@CONTOSO.LOCAL - GenericWrite -> SQL ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -189,6 +213,7 @@
       "visible_paths": 2,
       "reach_exact": true,
       "risk": 5.38,
+      "rank_held": 98.0,
       "path": "HELPDESK@CONTOSO.LOCAL - MemberOf -> IT SUPPORT@CONTOSO.LOCAL - MemberOf -> WORKSTATION ADMINS@CONTOSO.LOCAL - AdminTo -> WS-ADMIN01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -244,6 +269,7 @@
       "visible_paths": 1,
       "reach_exact": true,
       "risk": 4.84,
+      "rank_held": 100.0,
       "path": "SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -277,6 +303,7 @@
       "users_exposed": 109,
       "exposure_removed": 9.73,
       "estimate": false,
+      "rank_held": 73.0,
       "hint": "Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions).",
       "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1302'})-[:HasSession]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1105'}) RETURN p LIMIT 1"
     },
@@ -290,6 +317,7 @@
       "users_exposed": 38,
       "exposure_removed": 8.42,
       "estimate": false,
+      "rank_held": 78.0,
       "hint": "Fix the vulnerable certificate template (ESC1).",
       "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1207'})-[:ADCSESC1]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330'}) RETURN p LIMIT 1"
     },
@@ -303,6 +331,7 @@
       "users_exposed": 69,
       "exposure_removed": 7.16,
       "estimate": false,
+      "rank_held": 100.0,
       "hint": "Remove local admin rights; use LAPS and least privilege.",
       "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1204'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1302'}) RETURN p LIMIT 1"
     },
@@ -316,6 +345,7 @@
       "users_exposed": 68,
       "exposure_removed": 7.03,
       "estimate": false,
+      "rank_held": 100.0,
       "hint": "Remove the write ACE.",
       "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1205'})-[:GenericWrite]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1204'}) RETURN p LIMIT 1"
     },
@@ -329,8 +359,50 @@
       "users_exposed": 40,
       "exposure_removed": 2.58,
       "estimate": false,
+      "rank_held": 50.0,
       "hint": "Remove local admin rights; use LAPS and least privilege.",
       "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1203'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1302'}) RETURN p LIMIT 1"
+    }
+  ],
+  "remediation_plan": [
+    {
+      "step": 1,
+      "link": "SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
+      "source": "S-1-5-21-1004336348-1177238915-682003330-1302",
+      "kind": "HasSession",
+      "target": "S-1-5-21-1004336348-1177238915-682003330-1105",
+      "exposure_removed": 9.73,
+      "exposure_after": 13.26,
+      "estimate": false,
+      "complete": true,
+      "hint": "Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions).",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1302'})-[:HasSession]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1105'}) RETURN p LIMIT 1"
+    },
+    {
+      "step": 2,
+      "link": "FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL",
+      "source": "S-1-5-21-1004336348-1177238915-682003330-1207",
+      "kind": "ADCSESC1",
+      "target": "S-1-5-21-1004336348-1177238915-682003330",
+      "exposure_removed": 8.42,
+      "exposure_after": 4.84,
+      "estimate": false,
+      "complete": true,
+      "hint": "Fix the vulnerable certificate template (ESC1).",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1207'})-[:ADCSESC1]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330'}) RETURN p LIMIT 1"
+    },
+    {
+      "step": 3,
+      "link": "WORKSTATION ADMINS@CONTOSO.LOCAL - AdminTo -> WS-ADMIN01.CONTOSO.LOCAL",
+      "source": "S-1-5-21-1004336348-1177238915-682003330-1209",
+      "kind": "AdminTo",
+      "target": "S-1-5-21-1004336348-1177238915-682003330-1301",
+      "exposure_removed": 4.84,
+      "exposure_after": 0.0,
+      "estimate": false,
+      "complete": true,
+      "hint": "Remove local admin rights; use LAPS and least privilege.",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1209'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1301'}) RETURN p LIMIT 1"
     }
   ],
   "all_paths": [
@@ -352,6 +424,7 @@
       "visible_paths": 1,
       "reach_exact": true,
       "risk": 8.42,
+      "rank_held": 77.0,
       "path": "FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL",
       "edges": [
         {
@@ -383,6 +456,7 @@
       "visible_paths": 2,
       "reach_exact": true,
       "risk": 7.42,
+      "rank_held": 83.0,
       "path": "IT SUPPORT@CONTOSO.LOCAL - MemberOf -> WORKSTATION ADMINS@CONTOSO.LOCAL - AdminTo -> WS-ADMIN01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -430,6 +504,7 @@
       "visible_paths": 1,
       "reach_exact": true,
       "risk": 7.03,
+      "rank_held": 99.0,
       "path": "DEVELOPERS@CONTOSO.LOCAL - GenericWrite -> SQL ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -477,6 +552,7 @@
       "visible_paths": 2,
       "reach_exact": true,
       "risk": 5.38,
+      "rank_held": 98.0,
       "path": "HELPDESK@CONTOSO.LOCAL - MemberOf -> IT SUPPORT@CONTOSO.LOCAL - MemberOf -> WORKSTATION ADMINS@CONTOSO.LOCAL - AdminTo -> WS-ADMIN01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -532,6 +608,7 @@
       "visible_paths": 1,
       "reach_exact": true,
       "risk": 4.84,
+      "rank_held": 100.0,
       "path": "SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -571,6 +648,7 @@
       "visible_paths": 1,
       "reach_exact": true,
       "risk": 4.84,
+      "rank_held": null,
       "path": "WORKSTATION ADMINS@CONTOSO.LOCAL - AdminTo -> WS-ADMIN01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -610,6 +688,7 @@
       "visible_paths": 1,
       "reach_exact": true,
       "risk": 2.59,
+      "rank_held": null,
       "path": "CONTRACTORS@CONTOSO.LOCAL - MemberOf -> DEVELOPERS@CONTOSO.LOCAL - GenericWrite -> SQL ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -665,6 +744,7 @@
       "visible_paths": 1,
       "reach_exact": true,
       "risk": 0.12,
+      "rank_held": null,
       "path": "SQL ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
       "edges": [
         {
@@ -701,7 +781,7 @@
     "rerouted_paths": 0,
     "previous_run_at": "2026-11-06T18:42:59+00:00",
     "previous_users_with_path": 386,
-    "previous_exposure": 35.84,
+    "previous_exposure": 38.97,
     "comparable": true
   }
 }

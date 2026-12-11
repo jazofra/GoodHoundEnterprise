@@ -6,10 +6,10 @@ GoodHound Enterprise brings [GoodHound](https://github.com/idnahacks/GoodHound)'
 with the BHE REST API as a fallback.
 
 > **Status: exploration / prototype.** The full pipeline works against a simulated
-> Hunter server, over both in-process MCP and streamable HTTP. It has not been run
-> against a live tenant yet: Hunter is in closed beta and its tool catalogue is not
-> public. Start with [docs/FEASIBILITY.md](docs/FEASIBILITY.md), which covers the
-> analysis, the design decisions and what still needs checking on a real tenant.
+> Hunter server, over both in-process MCP and streamable HTTP. Hunter is in closed
+> beta and its tool catalogue is not public, so start with
+> [docs/FEASIBILITY.md](docs/FEASIBILITY.md): it covers the analysis, the design
+> decisions, and what to check on your tenant (and what long runs have settled).
 
 It answers GoodHound's questions:
 
@@ -18,9 +18,14 @@ It answers GoodHound's questions:
   visible paths, and a risk score. The risk is the expected share of users whose
   compromise reaches Tier Zero through that node.
 - **Weakest links.** Which single relationships remove the most exposure when deleted?
-  This is counted with distinct users, so users who keep another route don't inflate it.
+  Every relationship on every visible route is a candidate, not only those on the most likely
+  paths. This is counted with distinct users, so users who keep another route don't inflate it.
+- **Remediation plan.** Which fixes, in which order? Fixes don't add up (two links on one route
+  remove the same exposure; cutting one route makes the others matter more), so each step is the
+  best fix once the earlier ones are done, with the exposure left after it.
 - **Exposure and trend.** What share of users can reach Tier Zero, weighted by
-  probability and with each user counted once? What changed since the last run, and
+  probability and with each user counted once, with every route they have (their group's
+  and the ones everyone has through Domain Users)? What changed since the last run, and
   which paths are no longer seen?
 
 The risk model weighs hops (every attacker action multiplies the odds), alternative
@@ -28,10 +33,33 @@ paths (more routes, higher reach), each relationship's likelihood, and how recen
 session was seen. [docs/RISK_MODEL.md](docs/RISK_MODEL.md) gives the formulas, the
 defaults and the assumptions. `--risk-model goodhound` keeps GoodHound's original formula.
 
+The shortest path is not always the most likely one: three reliable ACL hops beat RDP plus session
+theft. When a start node's shortest paths use an unreliable relationship, more queries look for the
+shortest paths over the reliable relationships only, and over those plus session theft, so the
+longer, likelier routes count too (`--reliable-thresholds 0.8,0.6`; `--no-reliable-search` turns this
+off). See
+[docs/RISK_MODEL.md](docs/RISK_MODEL.md#the-model).
+
+The probabilities are calibration defaults, so every busiest path and weakest link also gets a **Rank
+Held**: the share of 100 plausible calibrations (each relationship kind's odds, detection's and session
+ageing's varied about ×1.6 either way, or by what `calibrate` found) in which it keeps its rank or a
+better one. The trials run in memory; only scoring the next few links adds a handful of distinct-user
+counts. `--sensitivity-trials 0` turns it off.
+
 Paths that leave AD and come back can be included with `--opengraph CyberArk,MSSQL`. For example, an AD
 group synced into CyberArk retrieves the vaulted password of a Tier Zero admin. CyberArk dual control
 is modelled as a shared approval per safe that the attacker must also win. See
 [docs/RISK_MODEL.md](docs/RISK_MODEL.md#opengraph-extensions-cyberark-mssql).
+
+Hybrid paths through Entra ID are included with `--azure`: an AD group resets the password of a user
+synced to Entra ID, whose Entra ID group holds a Tier Zero role or can reset an AD admin's cloud
+password, which writeback carries back to AD. Start nodes stay AD, and Tier Zero includes Azure's. See
+[docs/RISK_MODEL.md](docs/RISK_MODEL.md#azure-and-entra-id-hybrid-paths).
+
+Correlated defences can be declared as shared controls (`[shared_controls.NAME]` in the TOML file): one
+event, tenant-wide or per host or account (`scope`), such as Credential Guard deciding every session
+theft on a host, so a second route through the same control no longer counts as an independent chance. See
+[docs/RISK_MODEL.md](docs/RISK_MODEL.md#shared-controls-correlated-defences).
 
 Paths longer than Hunter's 10-hop limit are stitched: a start node with no path inside the limit is
 joined to the groups it reaches that have one, so a long chain of admin rights and sessions that ends
@@ -117,10 +145,38 @@ auto-discovery picks the wrong Hunter tool, override it with `--cypher-tool`,
 Sample reports from the demo tenant are in [`examples/demo-report/`](examples/demo-report/).
 `python examples/make_demo_reports.py` regenerates them with a fixed clock, so the numbers do not drift.
 `1-baseline.*` is the first run. `2-after-fix.*` is a second run after removing Domain Users'
-RDP right. In the baseline, the two links behind that path top the weakest links at 12.85
-points of exposure each. After the fix, exposure drops from 35.84% to 22.99%, exactly as
-predicted, and SQL01's session becomes the new top link because its users no longer have
-a fallback route.
+RDP right. In the baseline, the two links behind that path top the weakest links at 15.98
+points of exposure each (Rank Held 95% and 98%): that route is the only one for 239 users, and a
+second chance for everyone else. After the fix, exposure drops from 38.97% to 22.99%, exactly as
+predicted, and SQL01's session becomes the new top link because its users no longer have a
+fallback route. Its Rank Held is only 73%: FINANCE's ESC1 template is close behind, so which of the
+two comes first depends on the calibration. The baseline's remediation plan saw this coming: its
+step 2 is SQL01's session at 9.73 points, although on its own it removes only 7.71, and four fixes
+take exposure to 0.
+
+### Calibrating the probabilities
+
+The technique probabilities are defaults. If a pentest or red team has tried techniques in your
+estate, write down the attempts and successes:
+
+```csv
+kind,attempts,successes,target_kind
+HasSession,16,6,
+CanRDP,6,4,
+GenericAll,3,2,Domain
+per_action_detection,40,6,
+```
+
+```bash
+goodhound-enterprise calibrate results.csv -c config.toml -o calibrated.toml
+goodhound-enterprise run -c config.toml -c calibrated.toml ...
+```
+
+Each value becomes the Beta posterior mean, with the current value worth 10 attempts
+(`--prior-weight`), and a 90% credible interval is printed next to it. How uncertain each value still
+is goes to `[probability_spread]`, so Rank Held varies a well-tested technique less. Later `-c` files win, so the
+calibrated file layers on top of your configuration. See
+[docs/RISK_MODEL.md](docs/RISK_MODEL.md#calibrating-against-your-own-results).
 
 ## Options (mapped from GoodHound)
 
@@ -129,13 +185,15 @@ a fallback route.
 | `-s/-u/-p` Neo4j connection | `--url` + OAuth (Hunter), or `--backend rest` + `BHE_TOKEN_ID`/`BHE_TOKEN_KEY` |
 | `-o stdout\|csv\|md` | `-o stdout\|csv\|md\|html\|json` (repeatable) |
 | `-d`, `-r`, `--sort risk\|users\|hops`, `-q/-v/--debug` | Same |
-| `-sch` schema file (Cypher writes) | `-c config.toml`: edge costs, target label, limits (read-only) |
+| `-sch` schema file (Cypher writes) | `-c config.toml` (repeatable, later files win): edge costs, probabilities, target label, limits (read-only) |
 | `--db-skip`, `-sqlpath` | `--db-skip`, `--db` |
 | — | `--risk-model probability\|goodhound`, `--detection`, `--session-half-life`, `--sort probability` |
-| — | `--domain-sid`, `--max-hops` (≤10), `--target-label`, `--include-users`, `--reuse-suffixes`, `--no-stitch`, `--one-path-per-target`, `--concurrency`, `--rate-limit` |
+| — | `--domain-sid`, `--max-hops` (≤10), `--target-label`, `--include-users`, `--reuse-suffixes`, `--no-stitch`, `--one-path-per-target`, `--no-reliable-search`, `--reliable-thresholds`, `--sensitivity-trials`, `--sensitivity-spread`, `--plan-candidates`, `--concurrency`, `--rate-limit` |
 | — | `--opengraph CyberArk,MSSQL` (also traverse OpenGraph extension edges), `--dual-control-probability` |
+| — | `--azure` (also traverse Azure / Entra ID: AZ* edges and AD ↔ Entra ID sync) |
 | — | `--target-objectid` (who can reach one object, instead of Tier Zero) |
 | — | `--resume`, `--checkpoint`, `--no-checkpoint` (continue an interrupted run) |
+| — | `calibrate results.csv` (probabilities from pentest or red-team results), `--prior-weight` |
 
 See [`examples/config.example.toml`](examples/config.example.toml) for the
 edge-cost model.
@@ -183,9 +241,11 @@ connection.
 
 ```
 goodhound_enterprise/
-  cli.py          run / fleet / discover / logout
+  cli.py          run / fleet / discover / calibrate / logout
   analysis.py     busiest paths, exposure, weakest links
   risk.py         attack graphs, path/reach probabilities, distinct-user exposure
+  sensitivity.py  Rank Held: rankings re-checked under varied calibrations
+  calibration.py  Beta-posterior probabilities from pentest / red-team results
   source.py       high-level graph questions → bounded Cypher, retries, rate limit
   cypher.py       query builders + assert_hunter_safe()
   graph.py        BloodHound unified-graph parsing, local cheapest-shortest path

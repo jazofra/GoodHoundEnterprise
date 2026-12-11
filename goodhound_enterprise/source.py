@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from typing import Any
 
 from . import cypher
 from .backends.base import CypherExecutor, QueryError, RateLimiter, RetryableQueryError
 from .checkpoint import Checkpoint
-from .config import HUNTER_MAX_LIMIT, OPENGRAPH_EDGE_PROBABILITY, Settings
+from .config import AZURE_EDGE_PROBABILITY, HUNTER_MAX_LIMIT, OPENGRAPH_EDGE_PROBABILITY, Settings, is_azure_kind
 from .graph import Edge, Graph, Node, parse_graph, reaches_path_limit
 from .risk import cyberark_platform_key
 
@@ -31,6 +31,8 @@ class CypherGraphSource:
         self.retries = retries
         #: Answers of an interrupted run (see checkpoint.py). Set to None for live-only queries.
         self.checkpoint = checkpoint
+        self._relationship_catalog: dict[str, bool] | None = None
+        self._catalog_read = False
         self._sem = asyncio.Semaphore(settings.concurrency)
         self._limiter = RateLimiter(settings.rate_limit)
         self.queries_sent = 0
@@ -40,6 +42,14 @@ class CypherGraphSource:
         self.possibly_truncated: list[str] = []
         #: The backend rejected the stitching query: paths beyond the hop limit are not joined.
         self.stitch_unsupported = False
+        #: Second searches over reliable relationship kinds only (see ``Settings.reliable_search``):
+        #: queries sent, one per tier and start node, and the start nodes searched.
+        self.reliable_searches = 0
+        self.reliable_search_starts: set[str] = set()
+        #: Start nodes whose reliable-only search failed: a longer, more likely path may be missing.
+        self.reliable_search_failed: list[str] = []
+        #: The backend rejected the reliable-only search: off for the rest of the run.
+        self.reliable_search_unsupported = False
 
     async def throttle(self) -> None:
         """Wait for a slot under the shared rate limit (for calls that do not go through ``query``)."""
@@ -106,10 +116,7 @@ class CypherGraphSource:
         prefixes = [p.rstrip("_") for p in self.settings.opengraph if p]
         if not prefixes:
             return {}
-        catalog_fn = getattr(self.executor, "relationship_catalog", None)
-        catalog = await catalog_fn() if catalog_fn else None
-        if catalog is None:
-            catalog = {k: True for k in OPENGRAPH_EDGE_PROBABILITY}
+        catalog = await self._catalog(OPENGRAPH_EDGE_PROBABILITY)
         enabled: dict[str, list[str]] = {}
         for prefix in prefixes:
             kinds = sorted(k for k, traversable in catalog.items() if traversable and k.startswith(f"{prefix}_"))
@@ -118,6 +125,27 @@ class CypherGraphSource:
                 continue
             enabled[prefix] = self.settings.add_edges(kinds)
         return enabled
+
+    async def enable_azure(self) -> list[str]:
+        """Add the traversable Azure / Entra ID relationship kinds (AZ* and the AD <-> Entra ID sync
+        kinds), from the capability catalog like ``enable_opengraph``, or the built-in table."""
+        catalog = await self._catalog(AZURE_EDGE_PROBABILITY)
+        kinds = sorted(k for k, traversable in catalog.items() if traversable and is_azure_kind(k))
+        if not kinds:
+            log.warning("No traversable Azure relationship kinds on this tenant; ignoring --azure")
+            return []
+        return self.settings.add_edges(kinds)
+
+    async def _catalog(self, fallback: Mapping[str, float]) -> dict[str, bool]:
+        """Relationship kinds of the tenant and whether each is traversable (Hunter's capability
+        catalog), or ``fallback``'s kinds, all traversable, where there is none."""
+        if not self._catalog_read:
+            catalog_fn = getattr(self.executor, "relationship_catalog", None)
+            self._relationship_catalog = await catalog_fn() if catalog_fn else None
+            self._catalog_read = True
+        if self._relationship_catalog is None:
+            return {k: True for k in fallback}
+        return self._relationship_catalog
 
     async def dual_control_platforms(self) -> set[tuple[str, str]]:
         """(platformId, instance) of CyberArk platforms that require dual-control approval."""
@@ -160,7 +188,82 @@ class CypherGraphSource:
         Prefers ``allShortestPaths`` (every equally short alternative, which the reach
         probability needs) and falls back to ``shortestPath`` (one path per target): for good
         if the backend rejects it, or for this start node only if it times out.
+
+        When those paths use an unreliable relationship, the shortest paths over the reliable
+        kinds only are added (see ``Settings.reliable_search``).
         """
+        graph = await self._shortest_paths(start, start_label, max_hops)
+        return await self._add_reliable_paths(graph, start, start_label, max_hops)
+
+    @property
+    def all_shortest_unsupported(self) -> bool:
+        """The backend rejected allShortestPaths: one shortest path per target is fetched instead."""
+        return self._all_shortest_unsupported
+
+    @property
+    def reliable_search_active(self) -> bool:
+        """A second search over reliable relationship kinds runs when the shortest paths use an unreliable one."""
+        if self.reliable_search_unsupported:
+            return False
+        return self.settings.reliable_search and self.settings.risk_model == "probability"
+
+    async def _add_reliable_paths(self, graph: Graph, start: Node, start_label: str, max_hops: int | None) -> Graph:
+        """Merge the shortest paths over more reliable relationship kinds into ``graph``, tier by tier.
+
+        Under the probability model a longer path of reliable hops (ACL abuse, group
+        membership) is often more likely than the shortest path through an unreliable one
+        (RDP plus session theft), and ``allShortestPaths`` never returns it. Each tier (a
+        threshold in ``reliable_thresholds``) whose kinds the shortest paths do not all reach
+        searches again over the kinds at or above it: the strictest finds all-reliable paths,
+        a looser one mixed paths (reliable hops plus a session theft). Tiers that would allow
+        the same kinds run once. A failure only loses that tier's paths: it is recorded and the
+        start node keeps what the other searches found.
+        """
+        # No path at all means none over fewer kinds either.
+        if not self.reliable_search_active or not graph.edges:
+            return graph
+        weakest = min(self.settings.technique_probability(e.kind) for e in graph.edges)
+        if self.settings.all_shortest_paths and not self._all_shortest_unsupported:
+            build = cypher.all_shortest_paths_from
+        else:
+            build = cypher.shortest_paths_from
+        searched: set[frozenset[str]] = set()
+        for threshold in self.settings.reliable_thresholds:
+            if weakest >= threshold:  # every kind on the shortest paths is in this tier: same answer
+                continue
+            kinds = self.settings.reliable_kinds(threshold)  # read now: OpenGraph kinds are added at run time
+            if not kinds or frozenset(kinds) in searched:
+                continue
+            searched.add(frozenset(kinds))
+            self.reliable_searches += 1
+            self.reliable_search_starts.add(start.objectid)
+            try:
+                extra = await self.query(build(self.settings, start_label, start.objectid, max_hops, kinds=kinds))
+            except RetryableQueryError as exc:
+                self._reliable_search_failure(start, exc)
+                continue
+            except QueryError as exc:
+                self.reliable_search_unsupported = True
+                log.warning("The reliable-relationship search was rejected (%s); turning it off", str(exc)[:200])
+                return graph
+            except Exception as exc:  # client-side timeout or transport error
+                self._reliable_search_failure(start, exc)
+                continue
+            if reaches_path_limit(extra, start.objectid, self.settings.paths_per_start):
+                self.possibly_truncated.append(start.objectid)
+            graph.merge(extra)
+        return graph
+
+    def _reliable_search_failure(self, start: Node, exc: BaseException) -> None:
+        if start.objectid not in self.reliable_search_failed:
+            self.reliable_search_failed.append(start.objectid)
+        log.warning(
+            "The reliable-relationship search failed for %s (%s); keeping its shortest paths only",
+            start.name or start.objectid,
+            str(exc)[:120],
+        )
+
+    async def _shortest_paths(self, start: Node, start_label: str, max_hops: int | None) -> Graph:
         if self.settings.all_shortest_paths and not self._all_shortest_unsupported:
             query = cypher.all_shortest_paths_from(self.settings, start_label, start.objectid, max_hops)
             try:

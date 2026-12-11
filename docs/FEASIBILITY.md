@@ -21,10 +21,10 @@ forbids or lacks every one of those.
 The design in this repository breaks the analysis into many small, bounded,
 read-only queries and does all aggregation on the client. It runs end to end
 against a simulated Hunter server, over both in-process MCP and real streamable
-HTTP. It has **not** been run against a real tenant yet: Hunter is in closed
-beta and its tool catalogue is not published. The
-[open questions](#open-questions-to-settle-on-a-beta-tenant) below list exactly
-what a beta tenant needs to confirm.
+HTTP. Hunter is in closed beta and its tool catalogue is not published, so the
+[open questions](#open-questions-to-settle-on-a-beta-tenant) below list what a
+tenant needs to confirm; those already settled on long runs against large
+domains are marked as answered.
 
 ## What GoodHound does
 
@@ -72,12 +72,12 @@ CE/Legacy:
 | Neo4j bolt + password | — | Hunter MCP client using the MCP Python SDK 2.x: OAuth/PKCE, a token cache, and refresh of expired tokens. A **REST backend** (HMAC API token) runs the same queries for unattended jobs |
 | `SET r.cost` | Read-only | A client-side cost table that keeps GoodHound's weights and adds BHE edges (ADCS ESC*, DCSync, NTLM relay, …). Costs can depend on the target kind (e.g. `GenericAll->Domain = 2`). Override it in TOML |
 | `SET highvalue` on DCSyncers | Read-only | Not needed. BHE's Tier Zero (`Tag_Tier_Zero`) is curated, and DCSync is already a post-processed edge. The target label is configurable, for example to a Privilege Zone |
-| One unbounded all-groups `shortestpath` | `*1..` is not allowed, `LIMIT` ≤ 100, 30 s deadline | Keyset-paginate the non-Tier Zero groups 100 at a time. Then run **one bounded shortest-path query per group**: `*1..10`, one path per reachable Tier Zero target, `LIMIT 100`. The client picks fewest hops, then lowest cost |
-| — | Many queries | **Suffix reuse:** every intermediate group on a shortest path inherits its suffix and is never queried |
+| One unbounded all-groups `shortestpath` | `*1..` is not allowed, `LIMIT` ≤ 100, 30 s deadline | Keyset-paginate the non-Tier Zero groups 100 at a time. Then run **one bounded `allShortestPaths` query per group** (`*1..10`, `LIMIT 100`; `shortestPath` for a group whose query times out). Where the shortest paths use an unreliable relationship, search again over the reliable kinds, and join paths over 10 hops by **stitching** (see [RISK_MODEL.md](RISK_MODEL.md)). The report shows each group's most likely path |
+| — | Many queries | **Suffix reuse** (opt-in, `--reuse-suffixes`): an intermediate group on another group's path inherits that suffix and is not queried. Off by default, because a suffix can underestimate the group's own reach |
 | Recursive membership walk | — | One `count(DISTINCT u)` per group with `MemberOf*1..10`, plus one `IN [...]` query for the distinct total |
 | User fallback without `MemberOf` | It hid paths such as *user → ForceChangePassword → svc → MemberOf → admins* | Fetch each user's first **non-membership** hops, then join them to the neighbour's memoised shortest tail. Users share neighbours, so tails are cached |
 | `risk = (1 − cost/maxcost) × % users`, `maxcost = max(hops)*3+1` | Scores change whenever the dataset changes, and cost barely moves the score | A **probabilistic model** ([RISK_MODEL.md](RISK_MODEL.md)): per-relationship success probabilities, reach over all visible paths, risk = reach × share of users, and tenant exposure with distinct users. GoodHound's formula stays available with `--risk-model goodhound` |
-| Weakest links = most common relationship | The link behind a path to 100% of users can rank below a link shared by a few small groups | Ranked by **exposure removed**, recomputed with distinct users (users who keep another route don't count) |
+| Weakest links = most common relationship | The link behind a path to 100% of users can rank below a link shared by a few small groups | Ranked by **exposure removed**, recomputed with distinct users (users who keep another route don't count). Every relationship on every route is a candidate, and a **remediation plan** ranks fixes one after the other |
 | Weakest-link query via `apoc.path.combine` | No APOC | Counted on the client, with a plain one-edge view query per link |
 | "BloodHound query" matched by `name` | — | Matched by `objectid` and ending in `LIMIT 1`, so it works in Explore **and** through Hunter |
 | SQLite `paths` table | It only knew "new" | `runs` + `paths` + `observations` tables add **paths no longer seen**, start nodes whose most likely path changed, and trend data (only between runs with the same analysis settings). The uid uses object ids, so renames do not create "new" paths |
@@ -89,17 +89,22 @@ The fake Hunter server in the tests enforces the same rules.
 
 ## Query budget
 
-Roughly `3 + ⌈G/100⌉ + G′ + P` queries, where:
+Roughly `3 + ⌈G/100⌉ + G + P` queries, where:
 
-- `G` is the number of non-Tier Zero groups,
-- `G′ ≤ G` is the number of groups actually queried after suffix reuse,
-- `P` is the number of groups with a path.
+- `G` is the number of non-Tier Zero groups, each with one path query,
+- `P` is the number of groups with a path, each with one member count.
 
-Stitching (on by default, `--no-stitch` to disable) adds one query for every queried group that has
-no path, so up to `G′ − P` more.
+On top of that:
 
-Without stitching, a tenant with 5,000 groups needs about 5,000–10,000 small queries. At
-the default 10 queries/s that is about 10–17 minutes. That is fine for a weekly
+- **Stitching** (on by default, `--no-stitch` to disable) adds one query for every group that has no
+  path, so up to `G − P` more.
+- **Reliable search** adds one query per tier and group whose shortest paths fall below it.
+- **Exposure, weakest links and the remediation plan** add distinct-user counts: one per reach
+  level (at most 25), and a few per link scored exactly (at most 60 for the ranking, and
+  `plan_candidates` per plan step).
+
+The demo tenant (11 groups) takes 60 queries. A tenant with 5,000 groups needs about 10,000–15,000
+small queries. At the default 10 queries/s that is about 17–25 minutes. That is fine for a weekly
 or nightly job but slow for interactive use. `--include-users` adds one
 first-hop query per enabled user, plus one per distinct neighbour.
 
@@ -175,20 +180,22 @@ catalogue and the result of `bloodhound_status`.
    answer "shortest path from X to Tier Zero" and "member count of X"?
 7. **Edge kinds:** does the tenant reject relationship kinds it does not know?
    The default list contains only current BHE AD edges, and the TOML can trim
-   it.
+   it. Opt-in kinds (`--opengraph`, `--azure`) come from the tenant's capability
+   catalog, so only kinds it knows are sent.
 
 ## Known limitations
 
-- **Paths longer than 10 hops are invisible.** This is a Hunter cap, and rare in
-  practice. GoodHound was unbounded.
-- **Up to 100 targets per start node.** At most 100 shortest paths (one per
-  Tier Zero target) are fetched per start node. If a node reaches more than 100
-  Tier Zero objects, the cheapest path may be missed.
-- **"Users exposed" double-counts.** On the weakest links it is a sum over start
-  groups, so users in several groups are counted more than once. It is labelled
-  as such.
-- **AD only.** Azure/Entra (AZ edges, AZ Tier Zero) would need its own edge and
-  cost table.
+- **Paths longer than 10 hops are stitched, not searched.** Hunter caps a traversal at 10 hops
+  (GoodHound was unbounded). A start node with no path inside the cap is joined to the groups it
+  reaches that have a path of their own. A longer detour of a start node that already has a
+  shorter path is not found, so its reach is a lower bound.
+- **Up to 100 paths per start node.** Hunter returns at most 100 rows per query. A start node
+  whose answer reaches that limit is flagged as possibly truncated, and its reach is a lower bound.
+- **Users are counted once.** Exposure and the exposure a link removes count distinct users, with
+  each user's routes combined with the universal groups' (Domain Users). A user in two
+  departments is counted at the better one only, which is a lower bound.
+- **Azure / Entra ID is opt-in.** `--azure` traverses AZ edges and the AD ↔ Entra ID
+  sync edges, with its own probability table; start nodes and exposure stay AD.
 - **Long runs see dropped connections.** Multi-hour runs on large domains lose
   the streamable-HTTP session now and then. The Hunter backend reconnects with
   the cached tokens and retries the query, so a drop no longer aborts the run.
@@ -219,4 +226,5 @@ catalogue and the result of `bloodhound_status`.
 4. Enrich the weakest links with BHE finding IDs and remediation text through
    the typed tools, and add Explore links. The agent fleet ([FLEET.md](FLEET.md))
    does this through `call_bloodhound_tool` once the typed tools are known.
-5. Extend to Azure/Entra.
+5. Check the Azure probability table and Tier Zero roles against a hybrid tenant
+   (`--azure`).

@@ -13,7 +13,7 @@ from goodhound_enterprise.backends.demo import DOMAIN_SID, DemoExecutor
 from goodhound_enterprise.config import Settings
 from goodhound_enterprise.fleet import FleetConfig, run_fleet
 from goodhound_enterprise.fleet import report as fleet_report
-from goodhound_enterprise.fleet.agent import FALLBACK_BETA, AgentConfig, TokenBudget, run_agent
+from goodhound_enterprise.fleet.agent import FALLBACK_BETA, AgentConfig, TokenBudget, _request, run_agent
 from goodhound_enterprise.fleet.gateway import MAX_RESULT_CHARS, Gateway
 from goodhound_enterprise.fleet.orchestrator import plan_tasks
 from goodhound_enterprise.fleet.prompts import CARD_SCHEMA, PLAN_SCHEMA
@@ -82,7 +82,7 @@ async def test_path_without_link_shows_what_remains(gateway):
         target_objectid=WS01,
     )
     assert "SERVER ADMINS" in out["remaining_most_likely_path"] and out["hops"] == 3
-    assert out["searched"] == "all shortest paths"
+    assert out["searched"].startswith("all shortest paths, plus the shortest paths over reliable relationships")
     assert 0 < out["reach_probability_after"] < out["reach_probability_before"]
     assert out["reach_probability_after"] == pytest.approx(out["remaining_path_probability"])
     out, _ = await call(
@@ -273,6 +273,13 @@ async def test_haiku_gets_no_fallbacks_param(gateway):
     assert "fallbacks" not in model.requests[0] and "betas" not in model.requests[0]
 
 
+@pytest.mark.parametrize("model", ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5"])
+def test_current_models_get_server_side_fallbacks(model):
+    req = _request(AgentConfig(model), "s", [], [], {"type": "object"})
+    assert req["fallbacks"] == "default" and req["betas"] == [FALLBACK_BETA]
+    assert "fallbacks" not in _request(AgentConfig(model, fallbacks=False), "s", [], [], {"type": "object"})
+
+
 async def test_fleet_reports_render_and_escape(gateway, tmp_path):
     fr = await run_fleet(gateway, FakeModel(), FleetConfig(links=2, paths=1))
     fr.cards[0].run.output["headline"] = "<script>alert(1)</script>"
@@ -291,6 +298,8 @@ def test_cli_dry_run_calls_no_model(tmp_path, capsys):
             "--backend",
             "demo",
             "--db-skip",
+            "--rate-limit",
+            "0",
             "--dry-run",
             "--links",
             "2",

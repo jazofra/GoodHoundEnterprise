@@ -5,11 +5,13 @@ from __future__ import annotations
 import csv
 import html
 import json
+import math
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
 from .analysis import AnalysisResult
+from .config import CONTROL_SCOPE_TEXT
 
 FORMATS = ("stdout", "md", "csv", "html", "json")
 
@@ -20,6 +22,13 @@ def _probability_model(r: AnalysisResult) -> bool:
 
 def _pct(p: float) -> str:
     return f"{p * 100:.1f}%"
+
+
+def _target_name(r: AnalysisResult) -> str:
+    """What the paths lead to: Tier Zero, another target label, or the one target object."""
+    if r.target is not None:
+        return r.target.display
+    return "Tier Zero" if r.settings.target_label == "Tag_Tier_Zero" else r.settings.target_label
 
 
 def _summary(r: AnalysisResult) -> list[tuple[str, str]]:
@@ -46,6 +55,14 @@ def _summary(r: AnalysisResult) -> list[tuple[str, str]]:
     if _probability_model(r):
         exposure = "n/a" if r.exposure is None else f"{r.exposure}%{' (est.)' if r.exposure_is_estimate else ''}"
         rows.append(("Probability-weighted exposure", exposure))
+        if r.plan:
+            fixes = len(r.plan)
+            rows.append(
+                (
+                    "Exposure after the remediation plan",
+                    f"{r.plan[-1].exposure_after}% after {fixes} fix{'es' if fixes > 1 else ''} (see the plan)",
+                )
+            )
     rows.append(("Start nodes with a path (total paths)", str(r.total_paths)))
     h = r.history
     if h and not h.get("previous_run_at"):
@@ -77,6 +94,14 @@ def _summary(r: AnalysisResult) -> list[tuple[str, str]]:
                 f"(x{r.settings.dual_control_probability} per approval)"
             )
         rows.append(("OpenGraph edges traversed", extensions))
+    if r.azure_kinds:
+        rows.append(("Azure / Entra ID edges traversed", f"{len(r.azure_kinds)} kinds"))
+    if _probability_model(r) and r.settings.shared_controls:
+        controls = "; ".join(
+            f"{name} ({', '.join(c['kinds'])}; {CONTROL_SCOPE_TEXT[c.get('scope', 'tenant')]}): {float(c['probability']):g}"
+            for name, c in sorted(r.settings.shared_controls.items())
+        )
+        rows.append(("Shared controls (one event each, in its scope)", controls))
     if r.skipped_start_nodes:
         rows.append(
             (
@@ -117,6 +142,47 @@ def _summary(r: AnalysisResult) -> list[tuple[str, str]]:
         )
     if r.stitch_unavailable:
         rows.append(("Stitching", f"The backend rejected the stitching query: paths over {hops} hops are not included"))
+    if r.reliable_searches:
+        tiers = " and ".join(f"{t:g}" for t in r.settings.reliable_thresholds)
+        rows.append(
+            (
+                "Start nodes also searched over reliable relationships",
+                f"{r.reliable_search_starts} ({r.reliable_searches} searches): their shortest paths use a relationship "
+                f"below a reliability tier ({tiers}), so longer paths over the kinds at or above it were looked "
+                "for too",
+            )
+        )
+    if r.reliable_search_failed:
+        rows.append(
+            (
+                "Reliable-relationship searches that failed",
+                f"{len(r.reliable_search_failed)}: a longer, more likely path may be missing, "
+                "so their reach may be underestimated",
+            )
+        )
+    if r.reliable_search_unavailable:
+        rows.append(
+            (
+                "Reliable-relationship search",
+                "The backend rejected it: only the shortest paths were searched, so reach may be underestimated",
+            )
+        )
+    if r.sensitivity_trials:
+        spreads = r.settings.probability_spread
+        own = (
+            f"; spread per kind: {', '.join(f'{k} {float(v):g}' for k, v in sorted(spreads.items()))}"
+            if spreads
+            else ""
+        )
+        rows.append(
+            (
+                "Calibration sensitivity",
+                f"{r.sensitivity_trials} trials, the odds of each relationship kind, of not being detected and of "
+                f"an aged session still working multiplied by e^N(0, {r.sensitivity_spread:g}) (about "
+                f"x{math.exp(r.sensitivity_spread):.1f} either way){own}. Rank Held = share of trials in which an "
+                "item keeps its rank or a better one",
+            )
+        )
     rows.append(("Queries sent", str(r.queries_sent)))
     if r.resumed_queries:
         rows.append(("Answers reused from the interrupted run", str(r.resumed_queries)))
@@ -141,19 +207,27 @@ def _busy_columns(r: AnalysisResult) -> list[Column]:
             ("Reach Prob.", True, lambda p: _pct(p.reach)),
             ("Risk", True, lambda p: f"{p.risk:.2f}"),
         ]
+        if any(p.rank_held is not None for p in r.busiest):
+            cols.append(("Rank Held", True, lambda p: _held(p.rank_held)))
     else:
         cols += [("Exploit Cost", True, lambda p: str(p.path.cost)), ("Risk Score", True, lambda p: str(p.risk))]
     return cols
 
 
+def _held(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.0f}%"
+
+
 def _weak_columns(r: AnalysisResult) -> list[Column]:
     if _probability_model(r):
-        return [
+        cols: list[Column] = [
             ("Start Nodes", True, lambda w: str(w.paths)),
             ("Users (distinct)", True, lambda w: str(w.users_exposed)),
             ("Exposure Removed", True, lambda w: f"{w.risk_reduction:.2f} pts{'*' if w.estimate else ''}"),
-            ("Suggested Action", False, lambda w: w.hint),
         ]
+        if any(w.rank_held is not None for w in r.weakest):
+            cols.append(("Rank Held", True, lambda w: _held(w.rank_held)))
+        return [*cols, ("Suggested Action", False, lambda w: w.hint)]
     return [
         ("Paths", True, lambda w: str(w.paths)),
         ("% of Paths", True, lambda w: f"{w.percentage}%"),
@@ -176,11 +250,42 @@ def _weak_table(r: AnalysisResult) -> tuple[list[str], list[list[str]]]:
     return headers, rows
 
 
+def _plan_table(r: AnalysisResult) -> tuple[list[str], list[list[str]]]:
+    headers = ["Step", "Fix", "Exposure Removed", "Exposure After", "Suggested Action"]
+    rows = [
+        [
+            str(i),
+            step.link.text,
+            f"{step.link.risk_reduction:.2f} pts{'*' if step.estimate else ''}{'' if step.complete else '~'}",
+            f"{step.exposure_after:.2f}%",
+            step.link.hint,
+        ]
+        for i, step in enumerate(r.plan, 1)
+    ]
+    return headers, rows
+
+
+def _plan_note(r: AnalysisResult) -> str:
+    note = (
+        "Each fix is chosen once the earlier ones are done, so it can remove more or less than it does on its own "
+        "(fixes on one route overlap; cutting one route makes the others matter more). Exposure after = exposure "
+        "once every fix up to that step is done."
+    )
+    if any(s.estimate for s in r.plan):
+        note += " * = estimate."
+    if not all(s.complete for s in r.plan):
+        note += (
+            f" ~ = the best of the {r.settings.plan_candidates} most promising fixes scored for that step "
+            "(a slightly better one may exist; the exposure after it is still exact)."
+        )
+    return note
+
+
 def _risk_note(r: AnalysisResult) -> str:
     if _probability_model(r):
         return (
             "Risk = reach probability x users in the starting node / all enabled non-Tier Zero users x 100: the "
-            "expected % of users whose compromise reaches Tier Zero through it. Reach = chance that at least one "
+            f"expected % of users whose compromise reaches {_target_name(r)} through it. Reach = chance that at least one "
             "visible path works; each hop's probability combines technique success, session freshness and a "
             f"{r.settings.per_action_detection:.0%} chance per attacker action of being caught. "
             "Path shown = the most likely one. See docs/RISK_MODEL.md."
@@ -195,7 +300,7 @@ def _weak_note(r: AnalysisResult) -> str:
     if _probability_model(r):
         return (
             "Exposure removed = how far probability-weighted exposure drops if only this relationship is removed, "
-            "counting each user once at their best remaining path. Users = distinct users whose risk depends on it. "
+            "counting each user once, with every route they still have. Users = distinct users whose risk depends on it. "
             "* = estimate."
         )
     return (
@@ -223,14 +328,30 @@ def _table(headers: Sequence[str], rows: Sequence[Sequence[str]], max_col: int =
 
 def to_stdout(r: AnalysisResult) -> str:
     parts = ["GRAND TOTALS", _table(["Metric", "Value"], [list(x) for x in _summary(r)])]
-    parts += ["", "BUSIEST PATHS", _table(*_busy_table(r)) if r.busiest else "No paths to Tier Zero."]
+    parts += ["", "BUSIEST PATHS", _table(*_busy_table(r)) if r.busiest else f"No paths to {_target_name(r)}."]
     parts += ["", "THE WEAKEST LINKS", _table(*_weak_table(r)) if r.weakest else "None."]
+    if r.plan:
+        parts += ["", "REMEDIATION PLAN", _table(*_plan_table(r))]
     parts += ["", _risk_note(r), _weak_note(r)]
+    if r.plan:
+        parts.append(_plan_note(r))
     return "\n".join(parts)
 
 
 def _md_escape(s: str) -> str:
-    return s.replace("|", "\\|").replace("\n", " ")
+    """Object names come from the directory: keep them from breaking the table or rendering as HTML."""
+    return s.replace("|", "\\|").replace("<", "\\<").replace("\n", " ")
+
+
+def _md_code(s: str) -> str:
+    """An inline code span that no run of backticks inside ``s`` can close early."""
+    s = s.replace("\n", " ")
+    ticks = 1
+    while "`" * ticks in s:  # one longer than the longest run inside
+        ticks += 1
+    fence = "`" * ticks
+    pad = " " if s.startswith("`") or s.endswith("`") else ""
+    return f"{fence}{pad}{s}{pad}{fence}"
 
 
 def _md_table(headers: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
@@ -241,10 +362,12 @@ def _md_table(headers: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
 
 def to_markdown(r: AnalysisResult) -> str:
     parts = ["# GoodHound Enterprise report", "", "## Grand totals", _md_table(["Metric", "Value"], _summary(r))]
-    parts += ["", "## Busiest paths", _md_table(*_busy_table(r)), "", f"_{_risk_note(r)}_"]
+    parts += ["", "## Busiest paths", _md_table(*_busy_table(r)), "", f"_{_md_escape(_risk_note(r))}_"]
     parts += ["", "### Queries to view these paths", ""]
-    parts += [f"{i}. `{p.query}`" for i, p in enumerate(r.busiest, 1)]
+    parts += [f"{i}. {_md_code(p.query)}" for i, p in enumerate(r.busiest, 1)]
     parts += ["", "## The weakest links", _md_table(*_weak_table(r)), "", f"_{_weak_note(r)}_"]
+    if r.plan:
+        parts += ["", "## Remediation plan", _md_table(*_plan_table(r)), "", f"_{_plan_note(r)}_"]
     resolved = r.history.get("resolved") if r.history else None
     if resolved:
         parts += ["", "## Paths no longer seen since the previous run", ""]
@@ -268,6 +391,7 @@ def to_json(r: AnalysisResult) -> str:
             "visible_paths": p.paths,
             "reach_exact": p.exact,
             "risk": p.risk,
+            "rank_held": p.rank_held,
             "path": p.path.text,
             "edges": [
                 {
@@ -292,6 +416,7 @@ def to_json(r: AnalysisResult) -> str:
         "exposure_is_estimate": r.exposure_is_estimate,
         "skipped_start_nodes": r.skipped_start_nodes,
         "opengraph": r.opengraph,
+        "azure_kinds": r.azure_kinds,
         "dual_control_platforms": r.dual_control_platforms,
         "single_path_fallbacks": r.single_path_fallbacks,
         "possibly_truncated": r.possibly_truncated,
@@ -299,6 +424,17 @@ def to_json(r: AnalysisResult) -> str:
         "hop_limited": r.hop_limited,
         "stitch_unavailable": r.stitch_unavailable,
         "resumed_queries": r.resumed_queries,
+        "reliable_searches": r.reliable_searches,
+        "reliable_search_start_nodes": r.reliable_search_starts,
+        "reliable_search_failed": r.reliable_search_failed,
+        "reliable_search_unavailable": r.reliable_search_unavailable,
+        "sensitivity": {
+            "trials": r.sensitivity_trials,
+            "spread": r.sensitivity_spread,
+            "spread_per_kind": dict(sorted(r.settings.probability_spread.items())),
+        }
+        if r.sensitivity_trials
+        else None,
         "settings_fingerprint": r.settings.fingerprint(),
         "settings": {
             "target_label": r.settings.target_label,
@@ -312,7 +448,12 @@ def to_json(r: AnalysisResult) -> str:
             "reuse_suffixes": r.settings.reuse_suffixes,
             "stitch": r.settings.stitch,
             "opengraph": r.settings.opengraph,
+            "azure": r.settings.azure,
             "dual_control_probability": r.settings.dual_control_probability,
+            "reliable_search": r.settings.reliable_search,
+            "reliable_thresholds": r.settings.reliable_thresholds,
+            "shared_controls": r.settings.shared_controls,
+            "plan_candidates": r.settings.plan_candidates,
         },
         "busiest_paths": [path_dict(p) for p in r.busiest],
         "weakest_links": [
@@ -326,10 +467,27 @@ def to_json(r: AnalysisResult) -> str:
                 "users_exposed": w.users_exposed,
                 "exposure_removed": w.risk_reduction,
                 "estimate": w.estimate,
+                "rank_held": w.rank_held,
                 "hint": w.hint,
                 "query": w.query,
             }
             for w in r.weakest
+        ],
+        "remediation_plan": [
+            {
+                "step": i,
+                "link": step.link.text,
+                "source": step.link.hop.source.objectid,
+                "kind": step.link.hop.kind,
+                "target": step.link.hop.target.objectid,
+                "exposure_removed": step.link.risk_reduction,
+                "exposure_after": step.exposure_after,
+                "estimate": step.estimate,
+                "complete": step.complete,
+                "hint": step.link.hint,
+                "query": step.link.query,
+            }
+            for i, step in enumerate(r.plan, 1)
         ],
         "all_paths": [path_dict(p) for p in r.all_paths],
         "history": r.history,
@@ -369,7 +527,14 @@ def to_html(r: AnalysisResult) -> str:
     e = html.escape
     kpi = []
     if _probability_model(r) and r.exposure is not None:
-        kpi.append((f"{r.exposure}%", "probability-weighted exposure (expected share of users who reach Tier Zero)"))
+        kpi.append(
+            (f"{r.exposure}%", f"probability-weighted exposure (expected share of users who reach {_target_name(r)})")
+        )
+    if r.plan:
+        fixes = len(r.plan)
+        kpi.append(
+            (f"{r.plan[-1].exposure_after}%", f"exposure after the plan's {fixes} fix{'es' if fixes > 1 else ''}")
+        )
     kpi += [
         (str(r.users_with_path if r.users_with_path is not None else "n/a"), "non-Tier Zero users with a path"),
         (f"{r.percentage_with_path}%", "of enabled non-Tier Zero users"),
@@ -402,6 +567,20 @@ def to_html(r: AnalysisResult) -> str:
             f"<span class='edge'>{e(w.hop.kind)}</span>{e(w.hop.target.display)}"
             f"<details><summary>Cypher</summary><code>{e(w.query)}</code></details></td>{cells}</tr>"
         )
+    plan_html = ""
+    if r.plan:
+        steps = "".join(
+            f"<tr><td class='n'>{row[0]}</td><td class='path'><strong>{e(step.link.hop.source.display)}</strong>"
+            f"<span class='edge'>{e(step.link.hop.kind)}</span>{e(step.link.hop.target.display)}"
+            f"<details><summary>Cypher</summary><code>{e(step.link.query)}</code></details></td>"
+            f"<td class='n'>{e(row[2])}</td><td class='n'>{e(row[3])}</td><td>{e(row[4])}</td></tr>"
+            for row, step in zip(_plan_table(r)[1], r.plan, strict=True)
+        )
+        plan_html = (
+            "<h2>Remediation plan</h2><div class='card'><table><tr><th>Step</th><th>Fix</th>"
+            f"<th>Exposure Removed</th><th>Exposure After</th><th>Suggested Action</th></tr>{steps}</table></div>"
+            f"<p class='note'>{e(_plan_note(r))}</p>"
+        )
     summary = "".join(f"<tr><th>{e(k)}</th><td>{e(v)}</td></tr>" for k, v in _summary(r))
     resolved = r.history.get("resolved") if r.history else None
     resolved_html = ""
@@ -421,12 +600,13 @@ def to_html(r: AnalysisResult) -> str:
 <div class="kpis">{kpis}</div>
 <h2>Busiest paths</h2>
 <div class="card"><table><tr><th>#</th>{busy_head}<th>Path</th></tr>
-{"".join(busy) or f"<tr><td colspan='{busy_span}'>No paths to Tier Zero.</td></tr>"}</table></div>
+{"".join(busy) or f"<tr><td colspan='{busy_span}'>No paths to {e(_target_name(r))}.</td></tr>"}</table></div>
 <p class="note">{e(_risk_note(r))}</p>
 <h2>The weakest links</h2>
 <div class="card"><table><tr><th>#</th><th>Relationship</th>{weak_head}</tr>
 {"".join(weak) or f"<tr><td colspan='{weak_span}'>None.</td></tr>"}</table></div>
 <p class="note">{e(_weak_note(r))}</p>
+{plan_html}
 {resolved_html}
 <h2>Summary</h2><div class="card"><table class="summary">{summary}</table></div>
 </main></body></html>
@@ -459,6 +639,10 @@ def write_csv(r: AnalysisResult, out_dir: Path, stem: str) -> list[Path]:
         "weakestlinks": (
             _weak_table(r)[0] + ["Cypher"],
             [row + [w.query] for row, w in zip(_weak_table(r)[1], r.weakest, strict=True)],
+        ),
+        "remediationplan": (
+            _plan_table(r)[0] + ["Cypher"],
+            [row + [s.link.query] for row, s in zip(_plan_table(r)[1], r.plan, strict=True)],
         ),
     }
     for name, (headers, rows) in tables.items():

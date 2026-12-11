@@ -174,6 +174,8 @@ def synthesis_input(result: AnalysisResult, cards: list[Card]) -> str:
                     "users": p.members,
                     "risk": p.risk,
                     "reach_probability": round(p.reach, 3),
+                    # % of plausible calibrations that keep it at this rank or better (None: not computed)
+                    "rank_held_percent": p.rank_held,
                     "most_likely_path": p.path.text,
                 }
                 for p in result.busiest
@@ -184,8 +186,20 @@ def synthesis_input(result: AnalysisResult, cards: list[Card]) -> str:
                     "start_nodes": w.paths,
                     "distinct_users": w.users_exposed,
                     "exposure_removed_points": w.risk_reduction,
+                    "rank_held_percent": w.rank_held,
                 }
                 for w in result.weakest
+            ],
+            # Fixes in order, each scored once the earlier ones are done (they do not add up).
+            "remediation_plan": [
+                {
+                    "step": i,
+                    "link": step.link.text,
+                    "exposure_removed_points": step.link.risk_reduction,
+                    "exposure_after_percent": step.exposure_after,
+                    "best_of_all_candidates": step.complete,
+                }
+                for i, step in enumerate(result.plan, 1)
             ],
         },
         "cards": [

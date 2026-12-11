@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly as well: new releases of the open-ended dependencies (mcp, anthropic) and the
+  # calendar (session ageing) can break the build without any commit.
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read

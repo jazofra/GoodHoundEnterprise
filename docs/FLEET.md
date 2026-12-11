@@ -24,7 +24,7 @@ reproducible, which breaks run-to-run trends.
 |---|---|---|---|
 | Link investigator | Top-N weakest link (`--links`, default 5) | Does the relationship still exist? What are both ends for? What would the fix break, and who owns it? What path remains afterwards? Is there a matching BHE finding? | `claude-sonnet-5-5`, effort `medium` |
 | Path validator | Top-N busiest path (`--paths`, default 3) | Does every hop still exist, and is it fresh? Is the path realistic? Which single hop is the best cut? What remains afterwards? | `claude-sonnet-5-5`, effort `medium` |
-| Lead | Run | Merges the cards into at most 8 actions ordered by the exposure each removes, an executive summary and caveats | `claude-opus-5-5`, effort `high` |
+| Lead | Run | Merges the cards into at most 8 actions ordered by the exposure each removes, following the analysis's remediation plan (each fix scored once the earlier ones are done), an executive summary and caveats | `claude-opus-5-5`, effort `high` |
 
 Each analyst returns a **remediation card**, a JSON object enforced with structured outputs:
 
@@ -99,7 +99,10 @@ failure shows in the report.
 ### Safety
 
 - **Read-only end to end.** Hunter is read-only, the gateway exposes no write tool, and every query passes
-  the same guard-rails as the engine.
+  the same guard-rails as the engine. Agents write their own `run_cypher` queries, so the check reads a
+  query the way a Cypher parser does: quotes and comments cannot hide a write clause or fake the `LIMIT`.
+  With `--backend rest` this check is what stands between an agent and the graph if the tenant has Cypher
+  mutations enabled, so keep it in place when adding tools.
 - **Prompt injection.** Anyone who can edit an AD object controls its name and description. Tool results
   are returned as JSON data, and every prompt tells the model never to follow instructions found in them.
   Agents cannot act on such instructions anyway, because they have no write tools. Do not add ticketing
@@ -146,5 +149,6 @@ Check these before building it:
   model. Its tests also check the real Anthropic SDK's request bodies over a mocked HTTP transport.
 - **Hunter's typed tools are unknown.** How useful `bhe_finding` is depends on what they offer. Run
   `goodhound-enterprise discover` on a beta tenant first.
-- **`path_without_link` only searches shortest paths.** It uses `allShortestPaths`, falling back to
-  `shortestPath` if the backend rejects it, so a longer remaining path is not shown.
+- **`path_without_link` only searches shortest paths.** It runs the engine's own search
+  (`allShortestPaths`, falling back to `shortestPath`, plus the shortest paths over reliable
+  relationships when those use an unreliable one), so another longer remaining path is not shown.

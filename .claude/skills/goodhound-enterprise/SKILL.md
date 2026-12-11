@@ -64,13 +64,23 @@ HasSession, AdminTo, CanRDP, CanPSRemote, ExecuteDCOM, SQLAdmin, GenericAll,
 GenericWrite, WriteDacl, WriteOwner, Owns, AllExtendedRights, AddMember, AddSelf,
 ForceChangePassword, ReadLAPSPassword, ReadGMSAPassword, AllowedToDelegate,
 AllowedToAct, AddAllowedToAct, HasSIDHistory, WriteSPN, AddKeyCredentialLink,
-DCSync, Contains, GPLink, and the ADCS ESC edges.
+DCSync, Contains, GPLink, and the ADCS ESC edges. In a hybrid tenant, when the user
+asks about Entra ID, add SyncedToEntraUser, SyncedToADUser and the traversable AZ*
+edges (AZMemberOf, AZHasRole, AZRoleEligible, AZResetPassword, AZAddSecret, AZOwns,
+AZOwner, ...); only name kinds the tenant knows, or the query is rejected.
 
 ```cypher
 MATCH p=allShortestPaths((s:Group {objectid: '<sid>'})-[:MemberOf|AdminTo|HasSession|...*1..10]->(t:Tag_Tier_Zero)) RETURN p LIMIT 100
 ```
 
 If `allShortestPaths` is rejected, use `shortestPath` (one path per target).
+
+If those paths use an unreliable hop (probability below 0.8: CanRDP, CanPSRemote, ExecuteDCOM,
+HasSession, WriteSPN, relays, ADCS ESC9/10, CoerceToTGT), ask again with the reliable kinds only (drop
+those from the list) and combine both answers. A longer path of reliable ACL hops is often more likely
+than the shortest one, and `allShortestPaths` never returns it. If they use a hop below 0.6 (RDP,
+PSRemote, DCOM, WriteSPN, relays), also ask with the kinds at or above 0.6 (session theft allowed):
+reliable hops that end in one session theft can beat RDP plus a session theft.
 
 **Probabilities** (full table and reasoning in `docs/RISK_MODEL.md`). Each hop gets a success
 probability:
@@ -81,6 +91,8 @@ probability:
 - HasSession: 0.6, halving every 14 days since the session was last seen.
 - WriteSPN and NTLM relays: 0.5.
 - CanRDP, CanPSRemote, ExecuteDCOM: 0.4, because a non-admin still needs local privilege escalation.
+- Entra ID: AZMemberOf and AZHasRole 1.0; SyncedToEntraUser 0.7 (MFA may block the sign-in);
+  SyncedToADUser 0.8 (needs password writeback); AZRoleEligible 0.7 (PIM); other roles 0.8–0.95.
 
 Multiply every non-structural hop by 0.95, the chance the action is not detected.
 
@@ -99,17 +111,30 @@ MATCH (u:User)-[:MemberOf*1..10]->(g:Group {objectid: '<sid>'}) WHERE u.enabled 
 that start node.
 
 **Exposure** (the headline) = expected % of users who reach Tier Zero, each user counted once at their
-best group:
+best group. Every user is also in Domain Users, so first combine each group's reach with Domain Users'
+(and any group with 99% of the users): `1 − (1 − reach(g)) × (1 − reach(Domain Users))` when their
+routes share nothing but Tier Zero, else the reach over both route sets together. Then:
 
-1. Sort the distinct reach values in descending order.
+1. Sort the distinct combined reach values in descending order.
 2. For each level, count the distinct users in all groups at or above it, using one
    `count(DISTINCT u)` over `g.objectid IN [...]`.
 3. Sum `count × (level − next level)`, then divide by the population.
 
 **Weakest links** = the relationships whose removal lowers exposure the most. Recompute each affected
 group's reach without the link, then recompute exposure the same way. Users who keep another route
-don't count. Do not rank by how many paths contain a link: that ranks a link behind a path to 100% of
-users below a session link shared by a few small groups.
+don't count. Consider every relationship on every route you fetched, not only the most likely path:
+a second route still adds to the reach. Do not rank by how many paths contain a link: that ranks a
+link behind a path to 100% of users below a session link shared by a few small groups.
+
+**Fixes do not add up.** Two links on one route remove the same exposure, and cutting one route makes
+the others matter more. For a plan, take the best fix, recompute with it removed, take the next best,
+and so on. A goodhound-enterprise report gives this as its **Remediation plan**, with the exposure left
+after each step: use its order and numbers.
+
+**Robustness.** The probabilities are defaults, not measurements. When two items are within a few points
+of each other, say that their order depends on the calibration. A goodhound-enterprise report gives this
+as **Rank Held**: the share of 100 varied calibrations in which an item keeps its rank. Treat an order
+resting on items below about 70% as uncertain.
 
 ## 4. Report
 
@@ -125,8 +150,8 @@ Produce three tables, then a plan:
 3. **Weakest links** (top 5): the relationship, start nodes that depend on it, distinct users, and
    exposure removed (points).
 
-Then a **remediation plan** in priority order. For every weakest link, say what to
-change (remove the ACE, the membership, the session or the local admin right), who
+Then a **remediation plan** in priority order (the report's plan order when there is one). For
+every fix, say what to change (remove the ACE, the membership, the session or the local admin right), who
 probably owns it, and the expected effect ("breaks N of M paths, roughly X users").
 Where a matching BloodHound Enterprise finding exists, use its remediation text,
 cite it, and do not invent your own.

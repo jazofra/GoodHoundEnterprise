@@ -30,6 +30,27 @@ session_half_life_days = 14
 # the reach probability. Falls back to shortestPath automatically if rejected.
 all_shortest_paths = true
 
+# The shortest path is not always the most likely one. For each tier (a technique
+# probability) that a start node's shortest paths use a relationship below, also fetch
+# the shortest paths over the kinds at or above it: 0.8 finds all-reliable paths, 0.6
+# reliable hops that end in a session theft. One extra query per tier and such start
+# node. Probability model only.
+reliable_search = true
+reliable_thresholds = [0.8, 0.6]
+
+# Rank Held: re-rank the busiest paths and weakest links this many times with every
+# relationship kind's odds (and those of not being detected and of an aged session
+# still working) multiplied by exp(N(0, spread)) and report how often each item keeps
+# its rank. The trials run in memory (scoring the next few links can add a few
+# distinct-user counts); 0 turns it off.
+sensitivity_trials = 100
+sensitivity_spread = 0.5
+
+# Remediation plan: the best fix, then the best fix once that one is done, and so on
+# (fixes on one route overlap, so they do not add up). Each step after the first scores
+# at most this many candidate fixes exactly, which takes distinct-user counts. 0 = no plan.
+plan_candidates = 15
+
 # Let intermediate groups reuse another group's path: fewer queries, but their
 # reach can be underestimated.
 reuse_suffixes = false
@@ -41,6 +62,10 @@ stitch = true
 # Also traverse OpenGraph extension edges, by relationship-kind prefix. The traversable
 # kinds are read from the tenant's Hunter capability catalog at the start of the run.
 # opengraph = ["CyberArk", "MSSQL"]
+
+# Also traverse Azure / Entra ID: AZ* edges and the AD <-> Entra ID sync edges
+# (SyncedToEntraUser, SyncedToADUser). Start nodes stay AD; Tier Zero includes Azure's.
+# azure = true
 
 # Chance of getting a CyberArk dual-control password release approved without already
 # controlling an approver. Shared by every account in the same safe.
@@ -62,14 +87,16 @@ replace_default_edges = false
 HasSession = 3
 CanRDP = 0          # GoodHound's value; raise it if RDP is hard to abuse in your estate
 # CoerceAndRelayNTLMToSMB = 3
-# SyncedToEntraUser = 1
+# AZResetPassword = 2
 
 # Cost overrides that depend on the target node kind ("Edge->TargetKind").
 [targeted_edges]
 "GenericAll->Domain" = 2
 
 # Success probability per relationship kind (0-1), before session ageing and
-# detection. Unlisted kinds use default_probability (0.7).
+# detection. Unlisted kinds use default_probability (0.7). To set them from
+# pentest or red-team results: goodhound-enterprise calibrate results.csv -c this.toml
+# -o calibrated.toml, then run -c this.toml -c calibrated.toml (later files win).
 [edge_probability]
 HasSession = 0.6    # 0.3 if Credential Guard / Protected Users are everywhere
 CanRDP = 0.4        # non-admin RDP still needs local privilege escalation
@@ -78,3 +105,21 @@ CanRDP = 0.4        # non-admin RDP still needs local privilege escalation
 # Probability overrides that depend on the target node kind ("Edge->TargetKind").
 [targeted_edge_probability]
 # "GenericAll->Domain" = 0.8
+
+# Spread per kind for those trials (log-odds), instead of sensitivity_spread. Keys are
+# relationship kinds, per_action_detection or session_ageing. `calibrate` writes them
+# from how much the pentest results leave uncertain.
+[probability_spread]
+# HasSession = 0.4
+
+# Correlated defences: one control decides every relationship of these kinds at once,
+# so alternative routes through it are not independent. probability = chance the
+# control does NOT stop them; at least each kind's probability above. scope = tenant
+# (one event), source (one per source object, e.g. per host) or target (one per target
+# object, e.g. per account). Each relationship keeps its own probability. See
+# docs/RISK_MODEL.md.
+# [shared_controls.credential_guard]
+# kinds = ["HasSession"]
+# probability = 0.6
+# scope = "source"
+# description = "Credential Guard on Tier 1 servers"

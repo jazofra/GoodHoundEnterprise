@@ -56,6 +56,44 @@ def test_literals_are_escaped_and_do_not_confuse_the_checker():
     cypher.assert_hunter_safe(q)
 
 
+@pytest.mark.parametrize(
+    "query",
+    [
+        # A single quote inside a double-quoted string must not start a string that swallows the SET.
+        """MATCH (n:User) WHERE n.name = "a'" SET n.owned = true RETURN n.name + '' LIMIT 1""",
+        # ... nor one inside a comment.
+        "MATCH (n) /* ' */ SET n.x = 1 RETURN n // ' LIMIT 1",
+        # A LIMIT inside a comment does not bound the query.
+        "MATCH (n) RETURN n // LIMIT 5",
+        "MATCH (n) RETURN n /* LIMIT 5 */",
+        # A quoted name is a name, not a place to hide a quote.
+        "MATCH (n:`'`) SET n.x = 1 RETURN n.name + '' LIMIT 1",
+        # Anything left open cannot be checked.
+        "MATCH (n) WHERE n.name = 'x RETURN n LIMIT 1",
+        'MATCH (n) WHERE n.name = "x RETURN n LIMIT 1',
+        "MATCH (n:`x) RETURN n LIMIT 1",
+        "MATCH (n) RETURN n LIMIT 1 /* x",
+    ],
+)
+def test_quotes_and_comments_cannot_hide_a_clause(query):
+    """Agents write run_cypher queries, and object names they read can carry instructions."""
+    with pytest.raises(cypher.UnsafeQueryError):
+        cypher.assert_hunter_safe(query)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        'MATCH (n) WHERE n.description = "SET // DELETE /* LIMIT 500" RETURN n LIMIT 1',
+        "MATCH (n) WHERE n.name = 'it\\'s // not a comment' RETURN n LIMIT 1",
+        "MATCH (n:`Odd``Label`)-[:MemberOf*1..3]->(g) RETURN n LIMIT 10 // trailing comment",
+        "MATCH (n) /* a comment with a ' quote */ RETURN n\n// and another\nLIMIT 1",
+    ],
+)
+def test_strings_names_and_comments_are_allowed(query):
+    cypher.assert_hunter_safe(query)
+
+
 def test_labels_are_validated():
     with pytest.raises(cypher.UnsafeQueryError):
         cypher.rel_types(["MemberOf]->(x) DETACH DELETE x //"])

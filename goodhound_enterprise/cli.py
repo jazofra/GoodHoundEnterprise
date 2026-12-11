@@ -19,11 +19,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import __version__, history, report
+from . import __version__, calibration, history, report
 from .analysis import AnalysisResult, analyse
 from .backends.base import QueryError
 from .checkpoint import Checkpoint
-from .config import HUNTER_MAX_HOPS, load_settings
+from .config import HUNTER_MAX_HOPS, Settings, load_settings
 from .cypher import UnsafeQueryError
 from .source import CypherGraphSource
 
@@ -40,6 +40,16 @@ def _kv(value: str) -> tuple[str, Any]:
         return key, json.loads(raw)
     except ValueError:
         return key, raw
+
+
+def _thresholds(value: str) -> list[float]:
+    try:
+        tiers = [float(part) for part in value.split(",") if part.strip()]
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected probabilities separated by commas, got {value!r}") from None
+    if not tiers or not all(0.0 < t <= 1.0 for t in tiers):
+        raise argparse.ArgumentTypeError("each tier must be above 0 and at most 1")
+    return tiers
 
 
 def _count(minimum: int):
@@ -138,6 +148,34 @@ def build_parser() -> argparse.ArgumentParser:
     _add_connection(disc, backends=False)
     disc.add_argument("--json", type=Path, help="Also write the catalogue to this file")
 
+    cal = sub.add_parser(
+        "calibrate",
+        help="Turn pentest or red-team results into calibrated probabilities (a TOML file for -c)",
+        description="Combine observed attempts and successes per relationship kind with the current "
+        "probabilities (Beta posterior) and write the result as a TOML file to layer on top of your "
+        "configuration: run -c config.toml -c calibrated.toml",
+    )
+    cal.add_argument(
+        "results",
+        type=Path,
+        help="CSV with columns kind,attempts,successes[,target_kind]. Detected actions: kind per_action_detection, "
+        "successes = detected",
+    )
+    cal.add_argument(
+        "-c",
+        "--config",
+        type=Path,
+        action="append",
+        help="The configuration the results update (repeatable, later files win). Default: built-in values",
+    )
+    cal.add_argument(
+        "--prior-weight",
+        type=float,
+        default=10.0,
+        help="How many attempts the current value is worth (default 10): lower trusts the results more",
+    )
+    cal.add_argument("-o", "--output", type=Path, help="Write the TOML here (default: print it to stdout)")
+
     logout = sub.add_parser("logout", help="Forget cached Hunter OAuth tokens for a tenant")
     logout.add_argument("-u", "--url", default=os.environ.get("BHE_URL"), required=os.environ.get("BHE_URL") is None)
     logout.add_argument("--token-dir", type=Path)
@@ -156,7 +194,13 @@ def _add_run_args(run: argparse.ArgumentParser, *, default_formats: str) -> None
     )
     o.add_argument("--sort", choices=("risk", "users", "hops", "probability"), default="risk")
     q = run.add_argument_group("Analysis")
-    q.add_argument("-c", "--config", type=Path, help="TOML file with edge costs and settings")
+    q.add_argument(
+        "-c",
+        "--config",
+        type=Path,
+        action="append",
+        help="TOML file with edge costs and settings. Repeatable: later files win (e.g. a calibrate output)",
+    )
     q.add_argument("--max-hops", type=int, help=f"Max path length (1-{HUNTER_MAX_HOPS}, Hunter limit)")
     q.add_argument("--target-label", help="Label of the target zone (default Tag_Tier_Zero)")
     q.add_argument(
@@ -209,11 +253,50 @@ def _add_run_args(run: argparse.ArgumentParser, *, default_formats: str) -> None
         help="Use shortestPath instead of allShortestPaths (fewer alternatives counted)",
     )
     q.add_argument(
+        "--no-reliable-search",
+        action="store_false",
+        default=None,
+        dest="reliable_search",
+        help="Do not search again over reliable relationships when the shortest paths use an unreliable one "
+        "(saves one query per such start node; longer, more likely paths are then missed)",
+    )
+    q.add_argument(
+        "--reliable-thresholds",
+        type=_thresholds,
+        metavar="P[,P]",
+        help="Reliability tiers (technique probabilities, 0-1): for each tier the shortest paths fall below, "
+        "search again over the kinds at or above it (default 0.8,0.6; the second finds paths with one "
+        "session theft among reliable hops)",
+    )
+    q.add_argument(
+        "--sensitivity-trials",
+        type=_count(0),
+        help="Calibrations tried for the Rank Held column (default 100, 0 = off; they run in memory)",
+    )
+    q.add_argument(
+        "--sensitivity-spread",
+        type=float,
+        help="Spread of each relationship kind's log-odds in those trials (default 0.5, about x1.6 either way)",
+    )
+    q.add_argument(
+        "--plan-candidates",
+        type=_count(0),
+        help="Candidate fixes scored exactly per remediation plan step (default 15, 0 = no plan; "
+        "each scoring can take a few distinct-user counts)",
+    )
+    q.add_argument(
         "--opengraph",
         action="append",
         metavar="PREFIX[,PREFIX]",
         help="Also traverse OpenGraph extension edges by kind prefix, e.g. --opengraph CyberArk,MSSQL "
         "(traversable kinds come from the tenant's Hunter capability catalog)",
+    )
+    q.add_argument(
+        "--azure",
+        action="store_true",
+        default=None,
+        help="Also traverse Azure / Entra ID: AZ* edges and the AD <-> Entra ID sync edges (hybrid paths; "
+        "start nodes stay AD, Tier Zero includes Azure's)",
     )
     q.add_argument(
         "--dual-control-probability",
@@ -247,12 +330,13 @@ def _add_run_args(run: argparse.ArgumentParser, *, default_formats: str) -> None
 
 
 @asynccontextmanager
-async def open_executor(args: argparse.Namespace):
+async def open_executor(args: argparse.Namespace, settings: Settings | None = None):
     backend = getattr(args, "backend", "hunter")
     if backend == "demo":
-        from .backends.demo import DemoExecutor
+        from .backends.demo import DemoExecutor, build_demo_graph
 
-        yield DemoExecutor()
+        # The demo tenant is AD only, unless Azure is traversed: then it is a hybrid tenant.
+        yield DemoExecutor(build_demo_graph(azure=settings is not None and settings.azure))
         return
     if not args.url:
         raise SystemExit("--url (or BHE_URL) is required for the hunter and rest backends")
@@ -349,8 +433,14 @@ def _settings(args: argparse.Namespace):
         reuse_suffixes=args.reuse_suffixes,
         stitch=args.stitch,
         opengraph=[p.strip() for v in args.opengraph for p in v.split(",") if p.strip()] if args.opengraph else None,
+        azure=args.azure,
         dual_control_probability=args.dual_control_probability,
         all_shortest_paths=args.all_shortest_paths,
+        reliable_search=args.reliable_search,
+        reliable_thresholds=args.reliable_thresholds,
+        sensitivity_trials=args.sensitivity_trials,
+        sensitivity_spread=args.sensitivity_spread,
+        plan_candidates=args.plan_candidates,
     )
 
 
@@ -373,7 +463,7 @@ def _finish_analysis(args: argparse.Namespace, result, formats: list[str], progr
 async def cmd_run(args: argparse.Namespace) -> int:
     settings = _settings(args)
     progress = _progress(args)
-    async with open_executor(args) as executor:
+    async with open_executor(args, settings) as executor:
         source = CypherGraphSource(executor, settings)
         result = await _analyse(args, source, args.results, progress)
     _finish_analysis(args, result, args.output_format or ["stdout", "html"], progress)
@@ -405,7 +495,7 @@ async def cmd_fleet(args: argparse.Namespace) -> int:
             from anthropic import AsyncAnthropic
         except ImportError:
             raise SystemExit("The fleet needs the Anthropic SDK: pip install 'goodhound-enterprise[fleet]'") from None
-    async with open_executor(args) as executor:
+    async with open_executor(args, settings) as executor:
         source = CypherGraphSource(executor, settings)
         results = max(args.results, args.links, args.paths)
         result = await _analyse(args, source, results, progress)
@@ -465,6 +555,26 @@ async def cmd_discover(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_calibrate(args: argparse.Namespace) -> int:
+    settings = load_settings(args.config)
+    estimates = calibration.calibrate(calibration.read_results(args.results), settings, args.prior_weight)
+    calibration.apply(settings, estimates)  # fails here, not at the next run, if they conflict
+    rows = calibration.summary(estimates, args.prior_weight)
+    print(report._table(rows[0], rows[1:]), file=sys.stderr)
+    print(
+        f"Now = Beta posterior mean, with the current value worth {args.prior_weight:g} attempts. "
+        "Use the file after your configuration: run -c config.toml -c calibrated.toml",
+        file=sys.stderr,
+    )
+    toml = calibration.to_toml(estimates, args.results.name, args.prior_weight)
+    if args.output:
+        args.output.write_text(toml, encoding="utf-8")
+        print(f"Wrote {args.output}", file=sys.stderr)
+    else:
+        print(toml, end="")
+    return 0
+
+
 def cmd_logout(args: argparse.Namespace) -> int:
     from .backends.hunter import FileTokenStorage, default_token_dir, hunter_url
 
@@ -491,6 +601,8 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(cmd_fleet(args))
         if args.command == "discover":
             return asyncio.run(cmd_discover(args))
+        if args.command == "calibrate":
+            return cmd_calibrate(args)
         return cmd_logout(args)
     except (QueryError, UnsafeQueryError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)

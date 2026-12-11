@@ -14,26 +14,21 @@ import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
-import goodhound_enterprise.analysis as analysis
 from goodhound_enterprise import history, report
+from goodhound_enterprise.analysis import analyse
 from goodhound_enterprise.backends.demo import DOMAIN_SID, DemoExecutor, build_demo_graph
 from goodhound_enterprise.config import Settings
 from goodhound_enterprise.source import CypherGraphSource
 
 OUT = Path(__file__).parent / "demo-report"
-RUN_AT = datetime(2026, 11, 6, 18, 42, 59, tzinfo=UTC)  # a day after the demo's sessions were last seen
+RUN_AT = datetime(2026, 11, 6, 18, 42, 59, tzinfo=UTC)
+SESSIONS_SEEN = datetime(2026, 11, 5, 22, 0, 0, tzinfo=UTC)  # the day before the run
 TENANT = "demo (CONTOSO.LOCAL)"
 
 
-class FixedClock(datetime):
-    @classmethod
-    def now(cls, tz=None):  # type: ignore[override]
-        return RUN_AT
-
-
 async def run(graph, db: Path, stem: str) -> None:
-    source = CypherGraphSource(DemoExecutor(graph), Settings(rate_limit=0))
-    result = await analysis.analyse(source, tenant=TENANT)
+    source = CypherGraphSource(DemoExecutor(graph, sessions_seen=SESSIONS_SEEN), Settings(rate_limit=0))
+    result = await analyse(source, tenant=TENANT, now=RUN_AT)
     result.history = history.record(result, db).as_dict(result.total_paths)
     for suffix, render in (("md", report.to_markdown), ("html", report.to_html), ("json", report.to_json)):
         (OUT / f"{stem}.{suffix}").write_text(render(result), encoding="utf-8")
@@ -41,7 +36,6 @@ async def run(graph, db: Path, stem: str) -> None:
 
 
 async def main() -> None:
-    analysis.datetime = FixedClock  # type: ignore[attr-defined,misc]
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         db = Path(tmp) / "history.db"
