@@ -1,0 +1,1389 @@
+{
+  "tenant": "simulated (MERIDIAN.LOCAL)",
+  "generated_at": "2027-01-04T09:00:00+00:00",
+  "summary": {
+    "Tenant": "simulated (MERIDIAN.LOCAL)",
+    "Generated (UTC)": "2027-01-04 09:00",
+    "Domains": "MERIDIAN.LOCAL",
+    "Risk model": "probability",
+    "Enabled non-Tier Zero users": "4637",
+    "Non-Tier Zero users with a path": "4637",
+    "% of enabled non-Tier Zero users with a path": "100.0%",
+    "Probability-weighted exposure": "32.86%",
+    "Exposure after the remediation plan": "0.0% after 8 fixes (see the plan)",
+    "Start nodes with a path (total paths)": "13",
+    "History": "First run for this tenant: baseline recorded",
+    "Start nodes also searched over reliable relationships": "11 (17 searches): their shortest paths use a relationship below a reliability tier (0.8 and 0.6), so longer paths over the kinds at or above it were looked for too",
+    "Calibration sensitivity": "100 trials, the odds of each relationship kind, of not being detected and of an aged session still working multiplied by e^N(0, 0.5) (about x1.6 either way). Rank Held = share of trials in which an item keeps its rank or a better one",
+    "Queries sent": "251"
+  },
+  "risk_model": "probability",
+  "exposure": 32.86,
+  "exposure_is_estimate": false,
+  "skipped_start_nodes": [],
+  "opengraph": {},
+  "azure_kinds": [],
+  "dual_control_platforms": 0,
+  "single_path_fallbacks": [],
+  "possibly_truncated": [],
+  "stitched": [],
+  "hop_limited": [],
+  "stitch_unavailable": false,
+  "resumed_queries": 0,
+  "reliable_searches": 17,
+  "reliable_search_start_nodes": 11,
+  "reliable_search_failed": [],
+  "reliable_search_unavailable": false,
+  "sensitivity": {
+    "trials": 100,
+    "spread": 0.5,
+    "spread_per_kind": {}
+  },
+  "settings_fingerprint": "02ce9eb1983cb1ba",
+  "settings": {
+    "target_label": "Tag_Tier_Zero",
+    "target_objectid": null,
+    "max_hops": 10,
+    "domain_sid": null,
+    "max_path_cost": 31,
+    "per_action_detection": 0.05,
+    "session_half_life_days": 14.0,
+    "all_shortest_paths": true,
+    "reuse_suffixes": false,
+    "stitch": true,
+    "opengraph": [],
+    "azure": false,
+    "dual_control_probability": 0.25,
+    "reliable_search": true,
+    "reliable_thresholds": [
+      0.8,
+      0.6
+    ],
+    "shared_controls": {},
+    "plan_candidates": 15
+  },
+  "busiest_paths": [
+    {
+      "uid": "70a5e87839e852f5360e33d4825fced4",
+      "start": {
+        "name": "DOMAIN USERS@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-513",
+        "kind": "Group"
+      },
+      "members": 4637,
+      "percentage": 100.0,
+      "hops": 6,
+      "stitched": false,
+      "actions": 4,
+      "cost": 5,
+      "path_probability": 0.163387,
+      "reach_probability": 0.22925,
+      "visible_paths": 13,
+      "reach_exact": false,
+      "risk": 22.93,
+      "rank_held": 97.0,
+      "path": "DOMAIN USERS@MERIDIAN.LOCAL - CanRDP -> TS-LEGACY01.MERIDIAN.LOCAL - HasSession -> MIA.LOPEZ4760@MERIDIAN.LOCAL - MemberOf -> SERVICE DESK@MERIDIAN.LOCAL - ForceChangePassword -> SVC_BACKUP@MERIDIAN.LOCAL - MemberOf -> BACKUP OPERATORS T1@MERIDIAN.LOCAL - GenericAll -> ADM.PWALSH@MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-513",
+          "kind": "CanRDP",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6150",
+          "target_name": "TS-LEGACY01.MERIDIAN.LOCAL",
+          "probability": 0.38,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6150",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-5932",
+          "target_name": "MIA.LOPEZ4760@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-5932",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1121",
+          "target_name": "SERVICE DESK@MERIDIAN.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1121",
+          "kind": "ForceChangePassword",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6611",
+          "target_name": "SVC_BACKUP@MERIDIAN.LOCAL",
+          "probability": 0.9025,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6611",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6612",
+          "target_name": "BACKUP OPERATORS T1@MERIDIAN.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6612",
+          "kind": "GenericAll",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1107",
+          "target_name": "ADM.PWALSH@MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-513'})-[:CanRDP]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6150'})-[:HasSession]->(n2 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-5932'})-[:MemberOf]->(n3 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1121'})-[:ForceChangePassword]->(n4 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6611'})-[:MemberOf]->(n5 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6612'})-[:GenericAll]->(n6 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1107'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "7e9d01603baca1d3e9074228f8a282de",
+      "start": {
+        "name": "ENGINEERING@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1116",
+        "kind": "Group"
+      },
+      "members": 1001,
+      "percentage": 21.6,
+      "hops": 3,
+      "stitched": false,
+      "actions": 3,
+      "cost": 5,
+      "path_probability": 0.407335,
+      "reach_probability": 0.407335,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 8.79,
+      "rank_held": 100.0,
+      "path": "ENGINEERING@MERIDIAN.LOCAL - GenericWrite -> BUILD ADMINS@MERIDIAN.LOCAL - AdminTo -> BUILD01.MERIDIAN.LOCAL - HasSession -> SVC_DEPLOY@MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1116",
+          "kind": "GenericWrite",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6610",
+          "target_name": "BUILD ADMINS@MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6610",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6152",
+          "target_name": "BUILD01.MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6152",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1108",
+          "target_name": "SVC_DEPLOY@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1116'})-[:GenericWrite]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6610'})-[:AdminTo]->(n2 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6152'})-[:HasSession]->(n3 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1108'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "23b26bd07c283ede35db10efa18023b0",
+      "start": {
+        "name": "CONTRACTORS@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1117",
+        "kind": "Group"
+      },
+      "members": 515,
+      "percentage": 11.1,
+      "hops": 4,
+      "stitched": false,
+      "actions": 3,
+      "cost": 5,
+      "path_probability": 0.407335,
+      "reach_probability": 0.407335,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 4.52,
+      "rank_held": 100.0,
+      "path": "CONTRACTORS@MERIDIAN.LOCAL - MemberOf -> ENGINEERING@MERIDIAN.LOCAL - GenericWrite -> BUILD ADMINS@MERIDIAN.LOCAL - AdminTo -> BUILD01.MERIDIAN.LOCAL - HasSession -> SVC_DEPLOY@MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1117",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1116",
+          "target_name": "ENGINEERING@MERIDIAN.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1116",
+          "kind": "GenericWrite",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6610",
+          "target_name": "BUILD ADMINS@MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6610",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6152",
+          "target_name": "BUILD01.MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6152",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1108",
+          "target_name": "SVC_DEPLOY@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1117'})-[:MemberOf]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1116'})-[:GenericWrite]->(n2 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6610'})-[:AdminTo]->(n3 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6152'})-[:HasSession]->(n4 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1108'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "bde98b8f69276ddc5d35183939be0518",
+      "start": {
+        "name": "SERVICE DESK@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1121",
+        "kind": "Group"
+      },
+      "members": 78,
+      "percentage": 1.7,
+      "hops": 3,
+      "stitched": false,
+      "actions": 2,
+      "cost": 2,
+      "path_probability": 0.771637,
+      "reach_probability": 0.9965,
+      "visible_paths": 13,
+      "reach_exact": false,
+      "risk": 1.68,
+      "rank_held": 100.0,
+      "path": "SERVICE DESK@MERIDIAN.LOCAL - ForceChangePassword -> SVC_BACKUP@MERIDIAN.LOCAL - MemberOf -> BACKUP OPERATORS T1@MERIDIAN.LOCAL - GenericAll -> ADM.PWALSH@MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1121",
+          "kind": "ForceChangePassword",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6611",
+          "target_name": "SVC_BACKUP@MERIDIAN.LOCAL",
+          "probability": 0.9025,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6611",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6612",
+          "target_name": "BACKUP OPERATORS T1@MERIDIAN.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6612",
+          "kind": "GenericAll",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1107",
+          "target_name": "ADM.PWALSH@MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1121'})-[:ForceChangePassword]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6611'})-[:MemberOf]->(n2 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6612'})-[:GenericAll]->(n3 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1107'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "24523e2085a90461e8ff84ad4af466d1",
+      "start": {
+        "name": "SERVER ADMINS@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1123",
+        "kind": "Group"
+      },
+      "members": 49,
+      "percentage": 1.1,
+      "hops": 2,
+      "stitched": false,
+      "actions": 2,
+      "cost": 4,
+      "path_probability": 0.476415,
+      "reach_probability": 0.854753,
+      "visible_paths": 9,
+      "reach_exact": true,
+      "risk": 0.9,
+      "rank_held": 68.0,
+      "path": "SERVER ADMINS@MERIDIAN.LOCAL - AdminTo -> SQL-ERP01.MERIDIAN.LOCAL - HasSession -> ADM.RBIANCHI@MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1123",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6153",
+          "target_name": "SQL-ERP01.MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6153",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1103",
+          "target_name": "ADM.RBIANCHI@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1123'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6153'})-[:HasSession]->(n2 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1103'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "d27f816f96151acd949d618ba1098805",
+      "start": {
+        "name": "FINANCE AP@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1145",
+        "kind": "Group"
+      },
+      "members": 46,
+      "percentage": 1.0,
+      "hops": 1,
+      "stitched": false,
+      "actions": 1,
+      "cost": 2,
+      "path_probability": 0.855,
+      "reach_probability": 0.855,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 0.85,
+      "rank_held": 100.0,
+      "path": "FINANCE AP@MERIDIAN.LOCAL - ADCSESC1 -> MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1145",
+          "kind": "ADCSESC1",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027",
+          "target_name": "MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1145'})-[:ADCSESC1]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "09c5c0634f9fdc2e3d9669b2a4886a95",
+      "start": {
+        "name": "IT OPERATIONS@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1122",
+        "kind": "Group"
+      },
+      "members": 31,
+      "percentage": 0.7,
+      "hops": 3,
+      "stitched": false,
+      "actions": 2,
+      "cost": 4,
+      "path_probability": 0.476415,
+      "reach_probability": 0.854753,
+      "visible_paths": 9,
+      "reach_exact": true,
+      "risk": 0.57,
+      "rank_held": 100.0,
+      "path": "IT OPERATIONS@MERIDIAN.LOCAL - MemberOf -> SERVER ADMINS@MERIDIAN.LOCAL - AdminTo -> SQL-ERP01.MERIDIAN.LOCAL - HasSession -> ADM.RBIANCHI@MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1122",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1123",
+          "target_name": "SERVER ADMINS@MERIDIAN.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1123",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6153",
+          "target_name": "SQL-ERP01.MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6153",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1103",
+          "target_name": "ADM.RBIANCHI@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1122'})-[:MemberOf]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1123'})-[:AdminTo]->(n2 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6153'})-[:HasSession]->(n3 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1103'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "d7619a7fc205dcbb095c8ef9641fccd0",
+      "start": {
+        "name": "APP SUPPORT@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1124",
+        "kind": "Group"
+      },
+      "members": 38,
+      "percentage": 0.8,
+      "hops": 6,
+      "stitched": false,
+      "actions": 4,
+      "cost": 8,
+      "path_probability": 0.226972,
+      "reach_probability": 0.416,
+      "visible_paths": 13,
+      "reach_exact": false,
+      "risk": 0.34,
+      "rank_held": 100.0,
+      "path": "APP SUPPORT@MERIDIAN.LOCAL - AdminTo -> MGMT01.MERIDIAN.LOCAL - HasSession -> ZOE.SMITH4861@MERIDIAN.LOCAL - MemberOf -> IT OPERATIONS@MERIDIAN.LOCAL - MemberOf -> SERVER ADMINS@MERIDIAN.LOCAL - AdminTo -> SQL-ERP01.MERIDIAN.LOCAL - HasSession -> ADM.RBIANCHI@MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1124",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6151",
+          "target_name": "MGMT01.MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6151",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6033",
+          "target_name": "ZOE.SMITH4861@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6033",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1122",
+          "target_name": "IT OPERATIONS@MERIDIAN.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1122",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1123",
+          "target_name": "SERVER ADMINS@MERIDIAN.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1123",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6153",
+          "target_name": "SQL-ERP01.MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6153",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1103",
+          "target_name": "ADM.RBIANCHI@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1124'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6151'})-[:HasSession]->(n2 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6033'})-[:MemberOf]->(n3 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1122'})-[:MemberOf]->(n4 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1123'})-[:AdminTo]->(n5 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6153'})-[:HasSession]->(n6 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1103'}) RETURN p LIMIT 1"
+    }
+  ],
+  "weakest_links": [
+    {
+      "link": "DOMAIN USERS@MERIDIAN.LOCAL - CanRDP -> TS-LEGACY01.MERIDIAN.LOCAL",
+      "source": "S-1-5-21-2701355172-3120947018-1736470027-513",
+      "kind": "CanRDP",
+      "target": "S-1-5-21-2701355172-3120947018-1736470027-6150",
+      "paths": 12,
+      "percentage": 92.3,
+      "users_exposed": 4637,
+      "exposure_removed": 19.77,
+      "estimate": false,
+      "rank_held": 95.0,
+      "hint": "Restrict Remote Desktop Users / RDP logon rights.",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-513'})-[:CanRDP]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6150'}) RETURN p LIMIT 1"
+    },
+    {
+      "link": "MIA.LOPEZ4760@MERIDIAN.LOCAL - MemberOf -> SERVICE DESK@MERIDIAN.LOCAL",
+      "source": "S-1-5-21-2701355172-3120947018-1736470027-5932",
+      "kind": "MemberOf",
+      "target": "S-1-5-21-2701355172-3120947018-1736470027-1121",
+      "paths": 12,
+      "percentage": 92.3,
+      "users_exposed": 4637,
+      "exposure_removed": 16.21,
+      "estimate": false,
+      "rank_held": 90.0,
+      "hint": "Review the group nesting / membership; remove it if not required.",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-5932'})-[:MemberOf]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1121'}) RETURN p LIMIT 1"
+    },
+    {
+      "link": "TS-LEGACY01.MERIDIAN.LOCAL - HasSession -> MIA.LOPEZ4760@MERIDIAN.LOCAL",
+      "source": "S-1-5-21-2701355172-3120947018-1736470027-6150",
+      "kind": "HasSession",
+      "target": "S-1-5-21-2701355172-3120947018-1736470027-5932",
+      "paths": 12,
+      "percentage": 92.3,
+      "users_exposed": 4637,
+      "exposure_removed": 16.21,
+      "estimate": false,
+      "rank_held": 95.0,
+      "hint": "Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions).",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6150'})-[:HasSession]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-5932'}) RETURN p LIMIT 1"
+    },
+    {
+      "link": "BUILD01.MERIDIAN.LOCAL - HasSession -> SVC_DEPLOY@MERIDIAN.LOCAL",
+      "source": "S-1-5-21-2701355172-3120947018-1736470027-6152",
+      "kind": "HasSession",
+      "target": "S-1-5-21-2701355172-3120947018-1736470027-1108",
+      "paths": 13,
+      "percentage": 100.0,
+      "users_exposed": 4637,
+      "exposure_removed": 8.87,
+      "estimate": false,
+      "rank_held": 97.0,
+      "hint": "Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions).",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6152'})-[:HasSession]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1108'}) RETURN p LIMIT 1"
+    },
+    {
+      "link": "BUILD ADMINS@MERIDIAN.LOCAL - AdminTo -> BUILD01.MERIDIAN.LOCAL",
+      "source": "S-1-5-21-2701355172-3120947018-1736470027-6610",
+      "kind": "AdminTo",
+      "target": "S-1-5-21-2701355172-3120947018-1736470027-6152",
+      "paths": 9,
+      "percentage": 69.2,
+      "users_exposed": 1139,
+      "exposure_removed": 6.71,
+      "estimate": false,
+      "rank_held": 91.0,
+      "hint": "Remove local admin rights; use LAPS and least privilege.",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6610'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6152'}) RETURN p LIMIT 1"
+    },
+    {
+      "link": "ENGINEERING@MERIDIAN.LOCAL - GenericWrite -> BUILD ADMINS@MERIDIAN.LOCAL",
+      "source": "S-1-5-21-2701355172-3120947018-1736470027-1116",
+      "kind": "GenericWrite",
+      "target": "S-1-5-21-2701355172-3120947018-1736470027-6610",
+      "paths": 8,
+      "percentage": 61.5,
+      "users_exposed": 1139,
+      "exposure_removed": 6.71,
+      "estimate": false,
+      "rank_held": 92.0,
+      "hint": "Remove the write ACE.",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1116'})-[:GenericWrite]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6610'}) RETURN p LIMIT 1"
+    },
+    {
+      "link": "IT OPERATIONS@MERIDIAN.LOCAL - MemberOf -> SERVER ADMINS@MERIDIAN.LOCAL",
+      "source": "S-1-5-21-2701355172-3120947018-1736470027-1122",
+      "kind": "MemberOf",
+      "target": "S-1-5-21-2701355172-3120947018-1736470027-1123",
+      "paths": 12,
+      "percentage": 92.3,
+      "users_exposed": 4637,
+      "exposure_removed": 2.02,
+      "estimate": false,
+      "rank_held": 50.0,
+      "hint": "Review the group nesting / membership; remove it if not required.",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1122'})-[:MemberOf]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1123'}) RETURN p LIMIT 1"
+    },
+    {
+      "link": "MGMT01.MERIDIAN.LOCAL - HasSession -> ZOE.SMITH4861@MERIDIAN.LOCAL",
+      "source": "S-1-5-21-2701355172-3120947018-1736470027-6151",
+      "kind": "HasSession",
+      "target": "S-1-5-21-2701355172-3120947018-1736470027-6033",
+      "paths": 10,
+      "percentage": 76.9,
+      "users_exposed": 4637,
+      "exposure_removed": 1.99,
+      "estimate": false,
+      "rank_held": 76.0,
+      "hint": "Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions).",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6151'})-[:HasSession]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6033'}) RETURN p LIMIT 1"
+    }
+  ],
+  "remediation_plan": [
+    {
+      "step": 1,
+      "link": "DOMAIN USERS@MERIDIAN.LOCAL - CanRDP -> TS-LEGACY01.MERIDIAN.LOCAL",
+      "source": "S-1-5-21-2701355172-3120947018-1736470027-513",
+      "kind": "CanRDP",
+      "target": "S-1-5-21-2701355172-3120947018-1736470027-6150",
+      "exposure_removed": 19.77,
+      "exposure_after": 13.09,
+      "estimate": false,
+      "complete": true,
+      "hint": "Restrict Remote Desktop Users / RDP logon rights.",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-513'})-[:CanRDP]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6150'}) RETURN p LIMIT 1"
+    },
+    {
+      "step": 2,
+      "link": "BUILD01.MERIDIAN.LOCAL - HasSession -> SVC_DEPLOY@MERIDIAN.LOCAL",
+      "source": "S-1-5-21-2701355172-3120947018-1736470027-6152",
+      "kind": "HasSession",
+      "target": "S-1-5-21-2701355172-3120947018-1736470027-1108",
+      "exposure_removed": 9.26,
+      "exposure_after": 3.84,
+      "estimate": false,
+      "complete": true,
+      "hint": "Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions).",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6152'})-[:HasSession]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1108'}) RETURN p LIMIT 1"
+    },
+    {
+      "step": 3,
+      "link": "FINANCE AP@MERIDIAN.LOCAL - ADCSESC1 -> MERIDIAN.LOCAL",
+      "source": "S-1-5-21-2701355172-3120947018-1736470027-1145",
+      "kind": "ADCSESC1",
+      "target": "S-1-5-21-2701355172-3120947018-1736470027",
+      "exposure_removed": 0.92,
+      "exposure_after": 2.92,
+      "estimate": false,
+      "complete": true,
+      "hint": "Fix the vulnerable certificate template (ESC1).",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1145'})-[:ADCSESC1]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027'}) RETURN p LIMIT 1"
+    },
+    {
+      "step": 4,
+      "link": "SQL-ERP01.MERIDIAN.LOCAL - HasSession -> ADM.RBIANCHI@MERIDIAN.LOCAL",
+      "source": "S-1-5-21-2701355172-3120947018-1736470027-6153",
+      "kind": "HasSession",
+      "target": "S-1-5-21-2701355172-3120947018-1736470027-1103",
+      "exposure_removed": 0.55,
+      "exposure_after": 2.37,
+      "estimate": false,
+      "complete": true,
+      "hint": "Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions).",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6153'})-[:HasSession]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1103'}) RETURN p LIMIT 1"
+    },
+    {
+      "step": 5,
+      "link": "MIA.LOPEZ4760@MERIDIAN.LOCAL - MemberOf -> SERVICE DESK@MERIDIAN.LOCAL",
+      "source": "S-1-5-21-2701355172-3120947018-1736470027-5932",
+      "kind": "MemberOf",
+      "target": "S-1-5-21-2701355172-3120947018-1736470027-1121",
+      "exposure_removed": 0.77,
+      "exposure_after": 1.59,
+      "estimate": false,
+      "complete": true,
+      "hint": "Review the group nesting / membership; remove it if not required.",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-5932'})-[:MemberOf]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1121'}) RETURN p LIMIT 1"
+    },
+    {
+      "step": 6,
+      "link": "BACKUP OPERATORS T1@MERIDIAN.LOCAL - GenericAll -> ADM.PWALSH@MERIDIAN.LOCAL",
+      "source": "S-1-5-21-2701355172-3120947018-1736470027-6612",
+      "kind": "GenericAll",
+      "target": "S-1-5-21-2701355172-3120947018-1736470027-1107",
+      "exposure_removed": 0.39,
+      "exposure_after": 1.21,
+      "estimate": false,
+      "complete": true,
+      "hint": "Remove the over-permissive ACE.",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6612'})-[:GenericAll]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1107'}) RETURN p LIMIT 1"
+    },
+    {
+      "step": 7,
+      "link": "SERVICE DESK@MERIDIAN.LOCAL - AdminTo -> WS0288.MERIDIAN.LOCAL",
+      "source": "S-1-5-21-2701355172-3120947018-1736470027-1121",
+      "kind": "AdminTo",
+      "target": "S-1-5-21-2701355172-3120947018-1736470027-6497",
+      "exposure_removed": 0.42,
+      "exposure_after": 0.78,
+      "estimate": false,
+      "complete": true,
+      "hint": "Remove local admin rights; use LAPS and least privilege.",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1121'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6497'}) RETURN p LIMIT 1"
+    },
+    {
+      "step": 8,
+      "link": "SERVICE DESK@MERIDIAN.LOCAL - AdminTo -> WS0124.MERIDIAN.LOCAL",
+      "source": "S-1-5-21-2701355172-3120947018-1736470027-1121",
+      "kind": "AdminTo",
+      "target": "S-1-5-21-2701355172-3120947018-1736470027-6333",
+      "exposure_removed": 0.78,
+      "exposure_after": 0.0,
+      "estimate": false,
+      "complete": true,
+      "hint": "Remove local admin rights; use LAPS and least privilege.",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1121'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6333'}) RETURN p LIMIT 1"
+    }
+  ],
+  "all_paths": [
+    {
+      "uid": "70a5e87839e852f5360e33d4825fced4",
+      "start": {
+        "name": "DOMAIN USERS@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-513",
+        "kind": "Group"
+      },
+      "members": 4637,
+      "percentage": 100.0,
+      "hops": 6,
+      "stitched": false,
+      "actions": 4,
+      "cost": 5,
+      "path_probability": 0.163387,
+      "reach_probability": 0.22925,
+      "visible_paths": 13,
+      "reach_exact": false,
+      "risk": 22.93,
+      "rank_held": 97.0,
+      "path": "DOMAIN USERS@MERIDIAN.LOCAL - CanRDP -> TS-LEGACY01.MERIDIAN.LOCAL - HasSession -> MIA.LOPEZ4760@MERIDIAN.LOCAL - MemberOf -> SERVICE DESK@MERIDIAN.LOCAL - ForceChangePassword -> SVC_BACKUP@MERIDIAN.LOCAL - MemberOf -> BACKUP OPERATORS T1@MERIDIAN.LOCAL - GenericAll -> ADM.PWALSH@MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-513",
+          "kind": "CanRDP",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6150",
+          "target_name": "TS-LEGACY01.MERIDIAN.LOCAL",
+          "probability": 0.38,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6150",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-5932",
+          "target_name": "MIA.LOPEZ4760@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-5932",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1121",
+          "target_name": "SERVICE DESK@MERIDIAN.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1121",
+          "kind": "ForceChangePassword",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6611",
+          "target_name": "SVC_BACKUP@MERIDIAN.LOCAL",
+          "probability": 0.9025,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6611",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6612",
+          "target_name": "BACKUP OPERATORS T1@MERIDIAN.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6612",
+          "kind": "GenericAll",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1107",
+          "target_name": "ADM.PWALSH@MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-513'})-[:CanRDP]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6150'})-[:HasSession]->(n2 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-5932'})-[:MemberOf]->(n3 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1121'})-[:ForceChangePassword]->(n4 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6611'})-[:MemberOf]->(n5 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6612'})-[:GenericAll]->(n6 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1107'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "7e9d01603baca1d3e9074228f8a282de",
+      "start": {
+        "name": "ENGINEERING@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1116",
+        "kind": "Group"
+      },
+      "members": 1001,
+      "percentage": 21.6,
+      "hops": 3,
+      "stitched": false,
+      "actions": 3,
+      "cost": 5,
+      "path_probability": 0.407335,
+      "reach_probability": 0.407335,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 8.79,
+      "rank_held": 100.0,
+      "path": "ENGINEERING@MERIDIAN.LOCAL - GenericWrite -> BUILD ADMINS@MERIDIAN.LOCAL - AdminTo -> BUILD01.MERIDIAN.LOCAL - HasSession -> SVC_DEPLOY@MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1116",
+          "kind": "GenericWrite",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6610",
+          "target_name": "BUILD ADMINS@MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6610",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6152",
+          "target_name": "BUILD01.MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6152",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1108",
+          "target_name": "SVC_DEPLOY@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1116'})-[:GenericWrite]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6610'})-[:AdminTo]->(n2 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6152'})-[:HasSession]->(n3 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1108'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "23b26bd07c283ede35db10efa18023b0",
+      "start": {
+        "name": "CONTRACTORS@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1117",
+        "kind": "Group"
+      },
+      "members": 515,
+      "percentage": 11.1,
+      "hops": 4,
+      "stitched": false,
+      "actions": 3,
+      "cost": 5,
+      "path_probability": 0.407335,
+      "reach_probability": 0.407335,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 4.52,
+      "rank_held": 100.0,
+      "path": "CONTRACTORS@MERIDIAN.LOCAL - MemberOf -> ENGINEERING@MERIDIAN.LOCAL - GenericWrite -> BUILD ADMINS@MERIDIAN.LOCAL - AdminTo -> BUILD01.MERIDIAN.LOCAL - HasSession -> SVC_DEPLOY@MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1117",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1116",
+          "target_name": "ENGINEERING@MERIDIAN.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1116",
+          "kind": "GenericWrite",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6610",
+          "target_name": "BUILD ADMINS@MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6610",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6152",
+          "target_name": "BUILD01.MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6152",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1108",
+          "target_name": "SVC_DEPLOY@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1117'})-[:MemberOf]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1116'})-[:GenericWrite]->(n2 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6610'})-[:AdminTo]->(n3 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6152'})-[:HasSession]->(n4 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1108'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "bde98b8f69276ddc5d35183939be0518",
+      "start": {
+        "name": "SERVICE DESK@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1121",
+        "kind": "Group"
+      },
+      "members": 78,
+      "percentage": 1.7,
+      "hops": 3,
+      "stitched": false,
+      "actions": 2,
+      "cost": 2,
+      "path_probability": 0.771637,
+      "reach_probability": 0.9965,
+      "visible_paths": 13,
+      "reach_exact": false,
+      "risk": 1.68,
+      "rank_held": 100.0,
+      "path": "SERVICE DESK@MERIDIAN.LOCAL - ForceChangePassword -> SVC_BACKUP@MERIDIAN.LOCAL - MemberOf -> BACKUP OPERATORS T1@MERIDIAN.LOCAL - GenericAll -> ADM.PWALSH@MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1121",
+          "kind": "ForceChangePassword",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6611",
+          "target_name": "SVC_BACKUP@MERIDIAN.LOCAL",
+          "probability": 0.9025,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6611",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6612",
+          "target_name": "BACKUP OPERATORS T1@MERIDIAN.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6612",
+          "kind": "GenericAll",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1107",
+          "target_name": "ADM.PWALSH@MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1121'})-[:ForceChangePassword]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6611'})-[:MemberOf]->(n2 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6612'})-[:GenericAll]->(n3 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1107'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "24523e2085a90461e8ff84ad4af466d1",
+      "start": {
+        "name": "SERVER ADMINS@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1123",
+        "kind": "Group"
+      },
+      "members": 49,
+      "percentage": 1.1,
+      "hops": 2,
+      "stitched": false,
+      "actions": 2,
+      "cost": 4,
+      "path_probability": 0.476415,
+      "reach_probability": 0.854753,
+      "visible_paths": 9,
+      "reach_exact": true,
+      "risk": 0.9,
+      "rank_held": 68.0,
+      "path": "SERVER ADMINS@MERIDIAN.LOCAL - AdminTo -> SQL-ERP01.MERIDIAN.LOCAL - HasSession -> ADM.RBIANCHI@MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1123",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6153",
+          "target_name": "SQL-ERP01.MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6153",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1103",
+          "target_name": "ADM.RBIANCHI@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1123'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6153'})-[:HasSession]->(n2 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1103'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "d27f816f96151acd949d618ba1098805",
+      "start": {
+        "name": "FINANCE AP@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1145",
+        "kind": "Group"
+      },
+      "members": 46,
+      "percentage": 1.0,
+      "hops": 1,
+      "stitched": false,
+      "actions": 1,
+      "cost": 2,
+      "path_probability": 0.855,
+      "reach_probability": 0.855,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 0.85,
+      "rank_held": 100.0,
+      "path": "FINANCE AP@MERIDIAN.LOCAL - ADCSESC1 -> MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1145",
+          "kind": "ADCSESC1",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027",
+          "target_name": "MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1145'})-[:ADCSESC1]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "09c5c0634f9fdc2e3d9669b2a4886a95",
+      "start": {
+        "name": "IT OPERATIONS@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1122",
+        "kind": "Group"
+      },
+      "members": 31,
+      "percentage": 0.7,
+      "hops": 3,
+      "stitched": false,
+      "actions": 2,
+      "cost": 4,
+      "path_probability": 0.476415,
+      "reach_probability": 0.854753,
+      "visible_paths": 9,
+      "reach_exact": true,
+      "risk": 0.57,
+      "rank_held": 100.0,
+      "path": "IT OPERATIONS@MERIDIAN.LOCAL - MemberOf -> SERVER ADMINS@MERIDIAN.LOCAL - AdminTo -> SQL-ERP01.MERIDIAN.LOCAL - HasSession -> ADM.RBIANCHI@MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1122",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1123",
+          "target_name": "SERVER ADMINS@MERIDIAN.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1123",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6153",
+          "target_name": "SQL-ERP01.MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6153",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1103",
+          "target_name": "ADM.RBIANCHI@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1122'})-[:MemberOf]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1123'})-[:AdminTo]->(n2 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6153'})-[:HasSession]->(n3 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1103'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "d7619a7fc205dcbb095c8ef9641fccd0",
+      "start": {
+        "name": "APP SUPPORT@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1124",
+        "kind": "Group"
+      },
+      "members": 38,
+      "percentage": 0.8,
+      "hops": 6,
+      "stitched": false,
+      "actions": 4,
+      "cost": 8,
+      "path_probability": 0.226972,
+      "reach_probability": 0.416,
+      "visible_paths": 13,
+      "reach_exact": false,
+      "risk": 0.34,
+      "rank_held": 100.0,
+      "path": "APP SUPPORT@MERIDIAN.LOCAL - AdminTo -> MGMT01.MERIDIAN.LOCAL - HasSession -> ZOE.SMITH4861@MERIDIAN.LOCAL - MemberOf -> IT OPERATIONS@MERIDIAN.LOCAL - MemberOf -> SERVER ADMINS@MERIDIAN.LOCAL - AdminTo -> SQL-ERP01.MERIDIAN.LOCAL - HasSession -> ADM.RBIANCHI@MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1124",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6151",
+          "target_name": "MGMT01.MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6151",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6033",
+          "target_name": "ZOE.SMITH4861@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6033",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1122",
+          "target_name": "IT OPERATIONS@MERIDIAN.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1122",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1123",
+          "target_name": "SERVER ADMINS@MERIDIAN.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1123",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6153",
+          "target_name": "SQL-ERP01.MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6153",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1103",
+          "target_name": "ADM.RBIANCHI@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1124'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6151'})-[:HasSession]->(n2 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6033'})-[:MemberOf]->(n3 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1122'})-[:MemberOf]->(n4 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1123'})-[:AdminTo]->(n5 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6153'})-[:HasSession]->(n6 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1103'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "31f01c63e0c2a70ada1029c6e3242e42",
+      "start": {
+        "name": "DBA TEAM@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1125",
+        "kind": "Group"
+      },
+      "members": 8,
+      "percentage": 0.2,
+      "hops": 2,
+      "stitched": false,
+      "actions": 2,
+      "cost": 4,
+      "path_probability": 0.476415,
+      "reach_probability": 0.6555,
+      "visible_paths": 13,
+      "reach_exact": false,
+      "risk": 0.11,
+      "rank_held": null,
+      "path": "DBA TEAM@MERIDIAN.LOCAL - AdminTo -> SQL-ERP01.MERIDIAN.LOCAL - HasSession -> ADM.RBIANCHI@MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1125",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6153",
+          "target_name": "SQL-ERP01.MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6153",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1103",
+          "target_name": "ADM.RBIANCHI@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1125'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6153'})-[:HasSession]->(n2 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1103'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "3b7d818fdac3a712c49a7acf171ee0b0",
+      "start": {
+        "name": "NETWORK TEAM@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1127",
+        "kind": "Group"
+      },
+      "members": 13,
+      "percentage": 0.3,
+      "hops": 6,
+      "stitched": false,
+      "actions": 4,
+      "cost": 8,
+      "path_probability": 0.226972,
+      "reach_probability": 0.40475,
+      "visible_paths": 13,
+      "reach_exact": false,
+      "risk": 0.11,
+      "rank_held": null,
+      "path": "NETWORK TEAM@MERIDIAN.LOCAL - AdminTo -> MGMT01.MERIDIAN.LOCAL - HasSession -> ZOE.SMITH4861@MERIDIAN.LOCAL - MemberOf -> IT OPERATIONS@MERIDIAN.LOCAL - MemberOf -> SERVER ADMINS@MERIDIAN.LOCAL - AdminTo -> SQL-ERP01.MERIDIAN.LOCAL - HasSession -> ADM.RBIANCHI@MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1127",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6151",
+          "target_name": "MGMT01.MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6151",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6033",
+          "target_name": "ZOE.SMITH4861@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6033",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1122",
+          "target_name": "IT OPERATIONS@MERIDIAN.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1122",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1123",
+          "target_name": "SERVER ADMINS@MERIDIAN.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1123",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6153",
+          "target_name": "SQL-ERP01.MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6153",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1103",
+          "target_name": "ADM.RBIANCHI@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1127'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6151'})-[:HasSession]->(n2 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6033'})-[:MemberOf]->(n3 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1122'})-[:MemberOf]->(n4 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1123'})-[:AdminTo]->(n5 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6153'})-[:HasSession]->(n6 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1103'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "6bb923b7a517b270de87420b6d4ffe87",
+      "start": {
+        "name": "CITRIX ADMINS@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1126",
+        "kind": "Group"
+      },
+      "members": 7,
+      "percentage": 0.2,
+      "hops": 6,
+      "stitched": false,
+      "actions": 4,
+      "cost": 8,
+      "path_probability": 0.226972,
+      "reach_probability": 0.4155,
+      "visible_paths": 13,
+      "reach_exact": false,
+      "risk": 0.06,
+      "rank_held": null,
+      "path": "CITRIX ADMINS@MERIDIAN.LOCAL - AdminTo -> MGMT01.MERIDIAN.LOCAL - HasSession -> ZOE.SMITH4861@MERIDIAN.LOCAL - MemberOf -> IT OPERATIONS@MERIDIAN.LOCAL - MemberOf -> SERVER ADMINS@MERIDIAN.LOCAL - AdminTo -> SQL-ERP01.MERIDIAN.LOCAL - HasSession -> ADM.RBIANCHI@MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1126",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6151",
+          "target_name": "MGMT01.MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6151",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6033",
+          "target_name": "ZOE.SMITH4861@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6033",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1122",
+          "target_name": "IT OPERATIONS@MERIDIAN.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1122",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1123",
+          "target_name": "SERVER ADMINS@MERIDIAN.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-1123",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6153",
+          "target_name": "SQL-ERP01.MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6153",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1103",
+          "target_name": "ADM.RBIANCHI@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1126'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6151'})-[:HasSession]->(n2 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6033'})-[:MemberOf]->(n3 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1122'})-[:MemberOf]->(n4 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1123'})-[:AdminTo]->(n5 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6153'})-[:HasSession]->(n6 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1103'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "23310975bdadc7db9184e3d5e35ca9f2",
+      "start": {
+        "name": "BACKUP OPERATORS T1@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-6612",
+        "kind": "Group"
+      },
+      "members": 1,
+      "percentage": 0.0,
+      "hops": 1,
+      "stitched": false,
+      "actions": 1,
+      "cost": 1,
+      "path_probability": 0.855,
+      "reach_probability": 0.855,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 0.02,
+      "rank_held": null,
+      "path": "BACKUP OPERATORS T1@MERIDIAN.LOCAL - GenericAll -> ADM.PWALSH@MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6612",
+          "kind": "GenericAll",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1107",
+          "target_name": "ADM.PWALSH@MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6612'})-[:GenericAll]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1107'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "1ddaa35f26f8fdd41ec9201136641875",
+      "start": {
+        "name": "BUILD ADMINS@MERIDIAN.LOCAL",
+        "objectid": "S-1-5-21-2701355172-3120947018-1736470027-6610",
+        "kind": "Group"
+      },
+      "members": 0,
+      "percentage": 0.0,
+      "hops": 2,
+      "stitched": false,
+      "actions": 2,
+      "cost": 4,
+      "path_probability": 0.476415,
+      "reach_probability": 0.476415,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 0.0,
+      "rank_held": null,
+      "path": "BUILD ADMINS@MERIDIAN.LOCAL - AdminTo -> BUILD01.MERIDIAN.LOCAL - HasSession -> SVC_DEPLOY@MERIDIAN.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6610",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-6152",
+          "target_name": "BUILD01.MERIDIAN.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2027-01-03T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-2701355172-3120947018-1736470027-6152",
+          "kind": "HasSession",
+          "target": "S-1-5-21-2701355172-3120947018-1736470027-1108",
+          "target_name": "SVC_DEPLOY@MERIDIAN.LOCAL",
+          "probability": 0.557211,
+          "last_seen": "2027-01-03T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6610'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-6152'})-[:HasSession]->(n2 {objectid: 'S-1-5-21-2701355172-3120947018-1736470027-1108'}) RETURN p LIMIT 1"
+    }
+  ],
+  "history": {
+    "new_paths": 13,
+    "seen_before": 0,
+    "pct_seen_before": 0.0,
+    "resolved_paths": 0,
+    "resolved": [],
+    "rerouted_paths": 0,
+    "previous_run_at": null,
+    "previous_users_with_path": null,
+    "previous_exposure": null,
+    "comparable": true
+  }
+}
