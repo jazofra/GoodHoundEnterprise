@@ -40,6 +40,7 @@ class DemoGraph:
     by_oid: dict[str, DemoNode] = field(default_factory=dict)
     out: dict[int, list[tuple[str, int]]] = field(default_factory=dict)
     inbound: dict[int, list[tuple[str, int]]] = field(default_factory=dict)
+    tenant: str = ""  # the data's domains, when loaded from a collection
 
     def add(
         self,

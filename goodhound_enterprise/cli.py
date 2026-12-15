@@ -71,9 +71,17 @@ def _add_connection(p: argparse.ArgumentParser, *, backends: bool = True) -> Non
         g.add_argument(
             "-b",
             "--backend",
-            choices=("hunter", "rest", "demo"),
+            choices=("hunter", "rest", "demo", "sharphound"),
             default="hunter",
-            help="hunter = Hunter MCP (default); rest = BHE API token; demo = built-in sample data",
+            help="hunter = Hunter MCP (default); rest = BHE API token; demo = built-in sample data; "
+            "sharphound = SharpHound output given with --data",
+        )
+        g.add_argument(
+            "--data",
+            action="append",
+            type=Path,
+            metavar="PATH",
+            help="SharpHound zip, folder or JSON file for --backend sharphound (repeatable)",
         )
     g.add_argument(
         "-u",
@@ -338,6 +346,14 @@ async def open_executor(args: argparse.Namespace, settings: Settings | None = No
         # The demo tenant is AD only, unless Azure is traversed: then it is a hybrid tenant.
         yield DemoExecutor(build_demo_graph(azure=settings is not None and settings.azure))
         return
+    if backend == "sharphound":
+        from .backends.demo import DemoExecutor
+        from .backends.sharphound import load_sharphound
+
+        if not args.data:
+            raise SystemExit("--backend sharphound needs --data (a SharpHound zip, folder or JSON file)")
+        yield DemoExecutor(load_sharphound(args.data))
+        return
     if not args.url:
         raise SystemExit("--url (or BHE_URL) is required for the hunter and rest backends")
     if backend == "rest":
@@ -376,7 +392,7 @@ def _open_checkpoint(args: argparse.Namespace, progress) -> Checkpoint | None:
         return None
     path = args.checkpoint
     if path is None:
-        if args.backend == "demo" and not args.resume:
+        if args.backend in ("demo", "sharphound") and not args.resume:
             return None  # the built-in data answers instantly: nothing worth keeping
         path = DEFAULT_CHECKPOINT
     checkpoint = Checkpoint(path, f"{args.backend}:{_tenant_name(args)}", resume=args.resume)
@@ -409,6 +425,8 @@ async def _analyse(args: argparse.Namespace, source: CypherGraphSource, results:
 def _tenant_name(args: argparse.Namespace) -> str:
     if getattr(args, "backend", None) == "demo":
         name = "demo (CONTOSO.LOCAL)"
+    elif getattr(args, "backend", None) == "sharphound":
+        name = "sharphound (" + ", ".join(sorted(Path(p).stem for p in args.data or [])) + ")"
     else:
         url = args.url if "://" in args.url else f"https://{args.url}"
         name = urlparse(url).hostname or args.url

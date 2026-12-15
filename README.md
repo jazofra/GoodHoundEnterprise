@@ -154,6 +154,24 @@ two comes first depends on the calibration. The baseline's remediation plan saw 
 step 2 is SQL01's session at 9.73 points, although on its own it removes only 7.71, and four fixes
 take exposure to 0.
 
+### SharpHound data: GOAD and a simulated estate
+
+`--backend sharphound --data PATH` runs the analysis on SharpHound output (zips, folders or JSON files, repeatable),
+with no BloodHound instance. The loader reproduces the relationships BloodHound computes after ingest that the model
+needs (local admin and RDP rights, sessions, DCSync, ESC1) in a simplified form, and tags Tier Zero close to
+BloodHound's default.
+
+```bash
+goodhound-enterprise run --backend sharphound --data examples/simulated-tenant/MERIDIAN.zip -o stdout -o html
+```
+
+[`examples/simulated-tenant/`](examples/simulated-tenant/) holds MERIDIAN.LOCAL, a fictional estate with 4,644 enabled
+users, written by `examples/make_simulated_tenant.py`, and its reports. Every user has a path to Tier Zero, and the
+probability-weighted exposure is 35.5%. GoodHound's path count ranks a domain admin's session on a jump server first;
+removing it takes exposure to 32.9%. GoodHound Enterprise ranks Domain Users' RDP right to a legacy terminal server
+first, although only one path uses it; removing it takes exposure to 13.3%. The same folder's README shows how to run
+the public GOAD collection.
+
 ### Calibrating the probabilities
 
 The technique probabilities are defaults. If a pentest or red team has tried techniques in your
@@ -193,6 +211,7 @@ calibrated file layers on top of your configuration. See
 | — | `--azure` (also traverse Azure / Entra ID: AZ* edges and AD ↔ Entra ID sync) |
 | — | `--target-objectid` (who can reach one object, instead of Tier Zero) |
 | — | `--resume`, `--checkpoint`, `--no-checkpoint` (continue an interrupted run) |
+| — | `--backend sharphound --data PATH` (SharpHound output instead of a tenant) |
 | — | `calibrate results.csv` (probabilities from pentest or red-team results), `--prior-weight` |
 
 See [`examples/config.example.toml`](examples/config.example.toml) for the
@@ -252,7 +271,7 @@ goodhound_enterprise/
   history.py      SQLite runs / paths / observations
   checkpoint.py   answers of the run in progress, for --resume
   report.py       stdout, md, csv, html, json
-  backends/       hunter (MCP + OAuth), rest (HMAC API token), demo (synthetic AD)
+  backends/       hunter (MCP + OAuth), rest (HMAC API token), demo (synthetic AD), sharphound (collector output)
   fleet/          gateway (agents' read-only tools), agent loop, orchestrator, prompts, plan report
 tests/            unit tests + fake Hunter server (in-process and over HTTP) + scripted fake model
 docs/FEASIBILITY.md, docs/RISK_MODEL.md, docs/FLEET.md
