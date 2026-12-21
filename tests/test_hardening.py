@@ -52,7 +52,10 @@ async def run_demo(executor=None, *, checkpoint=None, retries=3, **settings_kw):
         ({"concurrency": True}, "concurrency must be a whole number"),
         ({"rate_limit": "fast"}, "rate_limit must be a number"),
         ({"include_users": "yes"}, "include_users must be true or false"),
-        ({"opengraph": "CyberArk"}, "opengraph must be a list"),
+        ({"platforms": "CyberArk"}, "platforms must be a list"),
+        ({"platforms": ["Cyber Ark!"]}, "neither a platform nor"),
+        ({"start_from": ["ShareHound"]}, "attacks cannot start on"),
+        ({"start_from": ["Okta"], "platforms": ["AD"]}, "Okta is not in platforms"),
         ({"edge_probability": {"AdminTo": "high"}}, "AdminTo must be a number"),
         ({"edge_costs": {"AdminTo": 1.5}}, "AdminTo must be a whole number"),
     ],
@@ -159,7 +162,8 @@ async def test_a_failing_user_is_skipped_not_fatal():
 
     class OneBadUser(DemoExecutor):
         async def run(self, query):
-            if query.startswith("MATCH p=(s:User") and victim in query:
+            # The listing of everyone's direct rights is too slow, so each user is asked; one fails.
+            if query.startswith("MATCH p=(s:User)") or (query.startswith("MATCH p=(s:User {") and victim in query):
                 raise RetryableQueryError("query_timed_out")
             return await super().run(query)
 
@@ -396,7 +400,9 @@ async def test_gateway_turns_any_failure_into_a_tool_error():
 
 
 async def test_gateway_applies_dual_control_like_the_analysis():
-    source = CypherGraphSource(DemoExecutor(), demo_settings(opengraph=["CyberArk"]))
+    source = CypherGraphSource(
+        DemoExecutor(build_demo_graph(platforms=["CyberArk"])), demo_settings(platforms=["CyberArk"])
+    )
     result = await analyse(source, tenant="demo")
     assert len(result.dual_control_keys) == result.dual_control_platforms == 1
     gateway = Gateway(source, result)

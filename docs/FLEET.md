@@ -22,9 +22,9 @@ reproducible, which breaks run-to-run trends.
 
 | Agent | One per | It checks | Default model |
 |---|---|---|---|
-| Link investigator | Top-N weakest link (`--links`, default 5) | Does the relationship still exist? What are both ends for? What would the fix break, and who owns it? What path remains afterwards? Is there a matching BHE finding? | `claude-sonnet-5-5`, effort `medium` |
-| Path validator | Top-N busiest path (`--paths`, default 3) | Does every hop still exist, and is it fresh? Is the path realistic? Which single hop is the best cut? What remains afterwards? | `claude-sonnet-5-5`, effort `medium` |
-| Lead | Run | Merges the cards into at most 8 actions ordered by the exposure each removes, following the analysis's remediation plan (each fix scored once the earlier ones are done), an executive summary and caveats | `claude-opus-5-5`, effort `high` |
+| Link investigator | Top-N weakest link (`--links`, default 5) | Does the relationship still exist? What are both ends for? What would the fix break, and who owns it? What path remains afterwards? Is there a matching BHE finding? | `claude-sonnet-5-6`, effort `medium` |
+| Path validator | Top-N busiest path (`--paths`, default 3) | Does every hop still exist, and is it fresh? Is the path realistic? Which single hop is the best cut? What remains afterwards? | `claude-sonnet-5-6`, effort `medium` |
+| Lead | Run | Merges the cards into at most 8 actions ordered by the exposure each removes, following the analysis's remediation plan (each fix scored once the earlier ones are done), an executive summary and caveats | `claude-opus-5-6`, effort `high` |
 
 Each analyst returns a **remediation card**, a JSON object enforced with structured outputs:
 
@@ -46,7 +46,7 @@ approval) or the REST connection, and exposes these tools:
 | `get_object` | Properties of one object (description, enabled, timestamps…) |
 | `relationship_exists` | Whether one relationship exists right now, and when it was last seen |
 | `inbound_control` | Who holds attack rights over an object |
-| `group_members` | Direct members (sample) and the nested enabled non-Tier Zero user count |
+| `group_members` | Direct members of a group, team or role (sample) and how many enabled non-Tier Zero people it holds, nested |
 | `outbound_rights` | Attack rights an object holds |
 | `paths_using_link` | Which start nodes depend on a relationship, with their reach probability now and without it (from this run, no query) |
 | `path_without_link` | Reach probability before and after removing one relationship, and the most likely path that remains |
@@ -103,12 +103,14 @@ failure shows in the report.
   query the way a Cypher parser does: quotes and comments cannot hide a write clause or fake the `LIMIT`.
   With `--backend rest` this check is what stands between an agent and the graph if the tenant has Cypher
   mutations enabled, so keep it in place when adding tools.
-- **Prompt injection.** Anyone who can edit an AD object controls its name and description. Tool results
+- **Prompt injection.** Anyone who can edit an object controls its name and description. Tool results
   are returned as JSON data, and every prompt tells the model never to follow instructions found in them.
   Agents cannot act on such instructions anyway, because they have no write tools. Do not add ticketing
   or change tools without a human approval step.
 - **Data handling.** Agents send attack-path data to the Claude API. Apply your organisation's
   data-retention policy, and Hunter's requirement that the MCP client is approved for your BloodHound data.
+  Claude Opus 5.6, the default lead model, needs 30-day data retention. Under a zero data retention agreement, use
+  `--lead-model claude-opus-5-5`.
 
 ## Claude Code subagents (interactive)
 

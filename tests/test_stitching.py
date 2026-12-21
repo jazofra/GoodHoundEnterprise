@@ -41,7 +41,7 @@ def session_chain(g, start, rid, pairs, end):
 
 def deep_graph():
     """BRANCH ADMINS: three admin/session pairs, then a group synced into CyberArk: 11 hops to Tier Zero."""
-    g = build_demo_graph()
+    g = build_demo_graph(platforms=["CyberArk"])
     branch = g.add("5000", "BRANCH ADMINS", "Group")
     session_chain(g, branch, 5100, 3, g.by_oid[PAM_OPERATORS])
     return g, branch
@@ -49,7 +49,7 @@ def deep_graph():
 
 async def test_a_path_over_the_hop_limit_is_stitched():
     g, branch = deep_graph()
-    result, executor = await run(g, opengraph=["CyberArk"])
+    result, executor = await run(g, platforms=["CyberArk"])
     row = by_start(result)["BRANCH ADMINS"]
     assert row.path.length == 11 and row.stitched
     assert [h.kind for h in row.path.hops] == [
@@ -75,7 +75,7 @@ async def test_a_path_over_the_hop_limit_is_stitched():
 
 async def test_without_stitching_the_deep_path_is_invisible():
     g, _ = deep_graph()
-    result, executor = await run(g, opengraph=["CyberArk"], stitch=False)
+    result, executor = await run(g, platforms=["CyberArk"], stitch=False)
     assert "BRANCH ADMINS" not in by_start(result)
     assert result.stitched == [] and result.hop_limited == []
     assert not any("(w:Group)" in q for q in executor.log)
@@ -85,7 +85,7 @@ async def test_stitched_groups_are_waypoints_for_deeper_ones():
     g, branch = deep_graph()
     remote = g.add("6000", "REMOTE SITE ADMINS", "Group")
     session_chain(g, remote, 6100, 4, branch)  # 9 hops to BRANCH ADMINS, 20 to Tier Zero
-    result, _ = await run(g, opengraph=["CyberArk"])
+    result, _ = await run(g, platforms=["CyberArk"])
     row = by_start(result)["REMOTE SITE ADMINS"]
     assert row.path.length == 20 and row.stitched
     assert row.reach == pytest.approx((ADMIN * SESSION) ** 7 * ACCESS)
@@ -93,10 +93,10 @@ async def test_stitched_groups_are_waypoints_for_deeper_ones():
 
 
 async def test_a_user_with_a_deep_path_of_their_own_is_stitched():
-    g = build_demo_graph()
+    g = build_demo_graph(platforms=["CyberArk"])
     user = g.add("7000", "LONE.ADMIN", "User")
     session_chain(g, user, 7100, 3, g.by_oid[PAM_OPERATORS])
-    result, _ = await run(g, opengraph=["CyberArk"], include_users=True)
+    result, _ = await run(g, platforms=["CyberArk"], include_users=True)
     row = by_start(result)["LONE.ADMIN"]
     assert row.start_label == "User" and row.path.length == 11 and row.stitched
     assert user.objectid in result.stitched
@@ -126,8 +126,8 @@ async def test_a_backend_that_rejects_the_stitching_query_only_loses_stitching()
             return await super().run(query)
 
     g, _ = deep_graph()
-    baseline, _ = await run(build_demo_graph(), opengraph=["CyberArk"], stitch=False)
-    result, executor = await run(g, Strict(g), opengraph=["CyberArk"], concurrency=1)
+    baseline, _ = await run(build_demo_graph(platforms=["CyberArk"]), platforms=["CyberArk"], stitch=False)
+    result, executor = await run(g, Strict(g), platforms=["CyberArk"], concurrency=1)
     assert result.stitch_unavailable and result.stitched == []
     assert executor.refused == 2  # both variants for the first group, then switched off
     assert set(by_start(result)) == set(by_start(baseline))

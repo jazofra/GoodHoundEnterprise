@@ -80,7 +80,7 @@ def to_markdown(fr: FleetResult) -> str:
         "# GoodHound Enterprise remediation plan",
         "",
         f"{a.tenant} · {a.generated_at:%Y-%m-%d %H:%M} UTC · {a.users_with_path} of {a.total_enabled_users} "
-        f"enabled non-Tier Zero users ({a.percentage_with_path}%) have a path to Tier Zero.",
+        f"enabled non-Tier Zero {a.population} ({a.percentage_with_path}%) have a path to Tier Zero.",
         "",
     ]
     if fr.plan:
@@ -173,7 +173,7 @@ def to_html(fr: FleetResult) -> str:
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GoodHound Remediation Plan</title><style>{_CSS}</style></head><body><main>
 <h1>Attack path remediation plan</h1>
-<p class="sub">{e(a.tenant)} · {a.generated_at:%Y-%m-%d %H:%M} UTC · {a.users_with_path} of {a.total_enabled_users} enabled non-Tier Zero users ({a.percentage_with_path}%) have a path to Tier Zero</p>
+<p class="sub">{e(a.tenant)} · {a.generated_at:%Y-%m-%d %H:%M} UTC · {a.users_with_path} of {a.total_enabled_users} enabled non-Tier Zero {a.population} ({a.percentage_with_path}%) have a path to Tier Zero</p>
 {actions}
 <h2>Analyst cards</h2>{"".join(cards)}
 <h2>Run details</h2><ul class="note">{usage}</ul>

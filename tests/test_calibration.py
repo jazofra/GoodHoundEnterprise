@@ -107,18 +107,18 @@ def test_reading_results(tmp_path):
 
 
 def test_what_can_be_calibrated():
-    settings = Settings(targeted_probability={"GenericAll->Domain": 0.8})
+    settings = Settings(platforms=["AD"], targeted_probability={"GenericAll->Domain": 0.8})
     targeted = calibrate([Observation("GenericAll", 3, 2, "Domain")], settings)[0]
     assert targeted.prior == 0.8 and targeted.key == "GenericAll->Domain"
     assert calibrate([Observation("WriteDacl", 3, 2, "Domain")], settings)[0].prior == 0.9  # falls back to the kind
     for obs, message in (
         (Observation("MemberOf", 3, 3), "structural"),
         (Observation("GenricAll", 3, 3), "not a relationship kind"),
-        (Observation("CyberArk_HasAccessTo", 3, 3), "OpenGraph extension"),
+        (Observation("CyberArk_HasAccessTo", 3, 3), "add its platform"),
     ):
         with pytest.raises(ValueError, match=message):
             calibrate([obs], settings)
-    cyberark = calibrate([Observation("CyberArk_HasAccessTo", 3, 3)], Settings(opengraph=["CyberArk"]))[0]
+    cyberark = calibrate([Observation("CyberArk_HasAccessTo", 3, 3)], Settings(platforms=["CyberArk"]))[0]
     assert cyberark.prior == 0.9
 
 

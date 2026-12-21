@@ -1,4 +1,4 @@
-"""A small synthetic AD environment that answers the queries in ``cypher.py``.
+"""A small synthetic tenant (AD, and on request Entra ID, Okta, GitHub...) that answers the queries in ``cypher.py``.
 
 It is *not* a Cypher engine: it recognises the handful of query shapes this
 tool generates and answers them in BloodHound's unified-graph format.  It lets
@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import re
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from ..platforms import SHAREHOUND, canonical_name
 from .base import QueryError
 
 DOMAIN = "CONTOSO.LOCAL"
@@ -40,6 +41,8 @@ class DemoGraph:
     by_oid: dict[str, DemoNode] = field(default_factory=dict)
     out: dict[int, list[tuple[str, int]]] = field(default_factory=dict)
     inbound: dict[int, list[tuple[str, int]]] = field(default_factory=dict)
+    edge_properties: dict[tuple[int, str, int], dict[str, Any]] = field(default_factory=dict)
+    tenant: str = ""  # the data's domains, when loaded from a collection
 
     def add(
         self,
@@ -52,8 +55,8 @@ class DemoGraph:
         description: str = "",
         properties: dict[str, Any] | None = None,
     ) -> DemoNode:
-        # OpenGraph (CyberArk_Account, ...) and Azure (AZUser, ...) nodes keep their own ids and names.
-        opengraph = "_" in kind or (kind.startswith("AZ") and kind[2:3].isupper())
+        # OpenGraph (CyberArk_Account, File, ...) and Azure (AZUser, ...) nodes keep their own ids and names.
+        opengraph = "_" in kind or (kind.startswith("AZ") and kind[2:3].isupper()) or kind in SHAREHOUND.markers
         oid = rid if rid.startswith("S-1-5-21") or kind == "Domain" or opengraph else f"{DOMAIN_SID}-{rid}"
         # BloodHound names users/groups NAME@DOMAIN; computers and domains are FQDNs already.
         display = name if kind in ("Domain", "Computer") or opengraph else f"{name}@{DOMAIN}"
@@ -64,13 +67,16 @@ class DemoGraph:
         self.by_oid[oid] = node
         return node
 
-    def link(self, src: DemoNode, kind: str, dst: DemoNode) -> None:
+    def link(self, src: DemoNode, kind: str, dst: DemoNode, properties: dict[str, Any] | None = None) -> None:
+        if properties:
+            self.edge_properties[(src.id, kind, dst.id)] = properties
         self.out.setdefault(src.id, []).append((kind, dst.id))
         self.inbound.setdefault(dst.id, []).append((kind, src.id))
 
 
-def build_demo_graph(users: int = 400, *, azure: bool = False) -> DemoGraph:
-    """The demo tenant. ``azure``: a hybrid tenant, with Entra ID objects and one more AD user."""
+def build_demo_graph(users: int = 400, *, platforms: Collection[str] = ()) -> DemoGraph:
+    """The demo tenant: Active Directory, plus the data of each platform named in ``platforms``."""
+    extra = {canonical_name(p) for p in platforms}
     g = DemoGraph()
     domain = g.add(DOMAIN_SID, DOMAIN, "Domain", tier_zero=True)
     da = g.add("512", "DOMAIN ADMINS", "Group", tier_zero=True)
@@ -165,7 +171,25 @@ def build_demo_graph(users: int = 400, *, azure: bool = False) -> DemoGraph:
     first_user = g.by_oid[f"{DOMAIN_SID}-2007"]
     g.link(first_user, "ForceChangePassword", svc_sql)
 
-    # CyberArk (OpenGraph): only traversed with opengraph = ["CyberArk"].
+    if "CyberArk" in extra:
+        _add_cyberark(g, groups["MARKETING"], adm_jsmith, adm_klee)
+    if "Azure" in extra:
+        _add_entra_id(g, groups["HELPDESK"], domain_users, adm_klee)
+    staff = [g.by_oid[f"{DOMAIN_SID}-{2001 + i}"] for i in range(users)]
+    if "Okta" in extra:
+        _add_okta(g, staff, groups["SERVER ADMINS"])
+    if "GitHub" in extra:
+        _add_github(g, staff)
+    if "MSSQL" in extra:
+        _add_sql_server(g, computers["SQL01.CONTOSO.LOCAL"])
+    if "ShareHound" in extra:
+        _add_shares(g, computers["FS01.CONTOSO.LOCAL"], groups["MARKETING"])
+    return g
+
+
+def _add_cyberark(g: DemoGraph, marketing: DemoNode, adm_jsmith: DemoNode, adm_klee: DemoNode) -> None:
+    """A vault: two AD groups are synced into it and can retrieve domain admin passwords, one of them
+    only with a second person's approval."""
     pam_operators = g.add("1210", "PAM OPERATORS", "Group")
     g.add(
         "CAPLATFORM-WINDOMAINDUAL-DEMO",
@@ -188,16 +212,13 @@ def build_demo_graph(users: int = 400, *, azure: bool = False) -> DemoGraph:
     plain_account = g.add(
         "CAACCOUNT-1_2-DEMO", "ADM.JSMITH", "CyberArk_Account", properties={"platformId": "WinDomain"}
     )
-    g.link(groups["MARKETING"], "CyberArk_SyncsToGroup", ca_marketing)
+    g.link(marketing, "CyberArk_SyncsToGroup", ca_marketing)
     g.link(ca_marketing, "CyberArk_HasAccessTo", dual_account)
     g.link(dual_account, "CyberArk_SyncsToADUser", adm_klee)
     g.link(pam_operators, "CyberArk_SyncsToGroup", ca_operators)
     g.link(ca_operators, "CyberArk_HasAccessTo", safe)
     g.link(safe, "CyberArk_Contains", plain_account)
     g.link(plain_account, "CyberArk_SyncsToADUser", adm_jsmith)
-    if azure:
-        _add_entra_id(g, groups["HELPDESK"], domain_users, adm_klee)
-    return g
 
 
 def _add_entra_id(g: DemoGraph, helpdesk: DemoNode, domain_users: DemoNode, adm_klee: DemoNode) -> None:
@@ -221,6 +242,90 @@ def _add_entra_id(g: DemoGraph, helpdesk: DemoNode, domain_users: DemoNode, adm_
     g.link(cloud_admin, "SyncedToADUser", adm_klee)
 
 
+def _add_okta(g: DemoGraph, staff: list[DemoNode], server_admins: DemoNode) -> None:
+    """A workforce directory: most staff have an Okta account fed from AD, and 30 agents of an outside
+    support desk have nothing but an Okta account. The desk can reset the credentials of an engineer,
+    who is in an Okta group that is pushed into the AD group of server administrators."""
+    g.add("OKTAORG-CONTOSO-DEMO", "CONTOSO.OKTA.COM", "Okta_Organization", tier_zero=True)
+    everyone = g.add("OKTAGROUP-EVERYONE-DEMO", "EVERYONE@CONTOSO.OKTA.COM", "Okta_Group")
+    desk = g.add("OKTAGROUP-DESK-DEMO", "EXTERNAL SUPPORT DESK@CONTOSO.OKTA.COM", "Okta_Group")
+    operations = g.add("OKTAGROUP-OPERATIONS-DEMO", "PLATFORM OPERATIONS@CONTOSO.OKTA.COM", "Okta_Group")
+    for i, person in enumerate(staff[:300]):
+        name = person.name.partition("@")[0]
+        account = g.add(
+            f"OKTAUSER-{name}-DEMO", f"{name}@CONTOSO.COM", "Okta_User", enabled=person.enabled, properties={"n": i}
+        )
+        g.link(person, "Okta_UserSync", account)
+        g.link(person, "Okta_PasswordSync", account)
+        g.link(account, "Okta_MemberOf", everyone)
+    for i in range(30):
+        agent = g.add(f"OKTAUSER-AGENT{i + 1:02d}-DEMO", f"AGENT{i + 1:02d}@SUPPORT.EXAMPLE", "Okta_User")
+        g.link(agent, "Okta_MemberOf", everyone)
+        g.link(agent, "Okta_MemberOf", desk)
+    engineer = g.by_oid["OKTAUSER-USER0050-DEMO"]
+    g.link(engineer, "Okta_MemberOf", operations)
+    g.link(desk, "Okta_HelpDeskAdmin", engineer)
+    g.link(operations, "Okta_MembershipSync", server_admins)
+    # A right an account holds itself, not through a group.
+    g.link(g.by_oid["OKTAUSER-USER0120-DEMO"], "Okta_AddMember", operations)
+
+
+def _add_github(g: DemoGraph, staff: list[DemoNode]) -> None:
+    """Source code: 45 developers signed in through Okta (when there is one), and five outside
+    collaborators. A repository that everyone in the developer team can read leaked an owner's token."""
+    g.add("GHORG-CONTOSO-DEMO", "CONTOSO", "GH_Organization", tier_zero=True)
+    owner = g.add("GHUSER-OCTO-OWNER-DEMO", "OCTO-OWNER", "GH_User", tier_zero=True)
+    team = g.add("GHTEAM-DEVELOPERS-DEMO", "CONTOSO/DEVELOPERS", "GH_Team")
+    team_role = g.add("GHROLE-DEVELOPERS-MEMBER-DEMO", "CONTOSO/DEVELOPERS/MEMBER", "GH_TeamRole")
+    security = g.add("GHROLE-API-SECURITY-DEMO", "CONTOSO/API/SECURITY", "GH_RepoRole")
+    writer = g.add("GHROLE-API-WRITE-DEMO", "CONTOSO/API/WRITE", "GH_RepoRole")
+    alert = g.add("GHALERT-API-7-DEMO", "CONTOSO/API ALERT 7", "GH_SecretScanningAlert")
+    g.link(team_role, "GH_MemberOf", team)
+    g.link(team, "GH_HasRole", security)
+    g.link(writer, "GH_HasBaseRole", security)
+    g.link(security, "GH_CanReadSecretScanningAlert", alert)
+    g.link(alert, "GH_ValidToken", owner)
+    for person in staff[42:87]:  # the AD group DEVELOPERS
+        name = person.name.partition("@")[0]
+        account = g.add(f"GHUSER-{name}-DEMO", f"{name}-CONTOSO", "GH_User")
+        g.link(account, "GH_HasRole", team_role)
+        okta = g.by_oid.get(f"OKTAUSER-{name}-DEMO")
+        if okta is not None:
+            g.link(okta, "Okta_OutboundSSO", account)
+            g.link(okta, "GH_SyncedTo", account)
+    for i in range(5):
+        outside = g.add(f"GHUSER-OUTSIDE{i + 1}-DEMO", f"OUTSIDE-COLLABORATOR-{i + 1}", "GH_User")
+        g.link(outside, "GH_HasRole", writer)
+
+
+def _add_sql_server(g: DemoGraph, host: DemoNode) -> None:
+    """SQL Server on SQL01: an application's SQL login is sysadmin, and xp_cmdshell reaches the host."""
+    server = g.add("MSSQL-SQL01-DEMO", "SQL01.CONTOSO.LOCAL:1433", "MSSQL_Server")
+    sysadmin = g.add("MSSQL-SQL01-SYSADMIN-DEMO", "SYSADMIN@SQL01.CONTOSO.LOCAL:1433", "MSSQL_ServerRole")
+    login = g.add(
+        "MSSQL-SQL01-LEGACY_APP-DEMO",
+        "LEGACY_APP@SQL01.CONTOSO.LOCAL:1433",
+        "MSSQL_Login",
+        properties={"isActiveDirectoryPrincipal": False, "disabled": False},
+    )
+    g.link(login, "MSSQL_MemberOf", sysadmin)
+    g.link(sysadmin, "MSSQL_ControlServer", server)
+    g.link(server, "MSSQL_ExecuteOnHost", host)
+    g.link(host, "MSSQL_HostFor", server)
+
+
+def _add_shares(g: DemoGraph, host: DemoNode, marketing: DemoNode) -> None:
+    """A file share where a password database, tagged Tier Zero, is readable by a department."""
+    file_server = g.add("SHAREHOST-FS01-DEMO", "FS01.CONTOSO.LOCAL", "NetworkShareHost")
+    share = g.add("SHARE-FS01-IT-DEMO", "\\\\FS01.CONTOSO.LOCAL\\IT", "NetworkShareSMB")
+    vault = g.add("FILE-FS01-IT-ADMINS.KDBX-DEMO", "\\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX", "File", tier_zero=True)
+    g.link(host, "HostsNetworkShare", file_server)
+    g.link(file_server, "HasNetworkShare", share)
+    g.link(share, "Contains", vault)
+    g.link(marketing, "CanShareRead", share)
+    g.link(marketing, "CanEffectiveRead", vault)
+
+
 # --------------------------------------------------------------------------
 
 
@@ -232,14 +337,18 @@ def _node_json(n: DemoNode) -> dict[str, Any]:
         "kinds": kinds,
         "objectId": n.objectid,
         "isTierZero": n.tier_zero,
-        "properties": {
-            "name": n.name,
-            "objectid": n.objectid,
-            "enabled": n.enabled,
-            "domainsid": DOMAIN_SID,
-            "description": n.description,
-            **n.properties,
-        },
+        "properties": _properties(n),
+    }
+
+
+def _properties(n: DemoNode) -> dict[str, Any]:
+    return {
+        "name": n.name,
+        "objectid": n.objectid,
+        "enabled": n.enabled,
+        "domainsid": DOMAIN_SID,
+        "description": n.description,
+        **n.properties,
     }
 
 
@@ -262,14 +371,110 @@ _ALL_SHORTEST = re.compile(r"allShortestPaths\(\(s:(\w+) \{objectid: '([^']+)'\}
 _SHORTEST = re.compile(r"shortestPath\(\(s:(\w+) \{objectid: '([^']+)'\}\)-\[:([\w|]+)\*1\.\.(\d+)\]" + _TARGET)
 # Stitching: shortest paths from one node to the non-Tier Zero groups around it.
 _TO_GROUPS = re.compile(
-    r"(allShortestPaths|shortestPath)\(\(s:(\w+) \{objectid: '([^']+)'\}\)-\[:([\w|]+)\*1\.\.(\d+)\]->\(w:Group\)\)"
+    r"(allShortestPaths|shortestPath)\(\(s:(\w+) \{objectid: '([^']+)'\}\)-\[:([\w|]+)\*1\.\.(\d+)\]->\(w:(\w+)\)\)"
 )
 
 _NODE = re.compile(r"MATCH \(n \{objectid: '([^']+)'\}\) RETURN n")
 _VIEW_HOP = re.compile(r"-\[:(\w+)\]->\(n\d+ \{objectid: '([^']+)'\}\)")
 _INBOUND = re.compile(r"MATCH p=\(a\)-\[:([\w|]+)\]->\(n \{objectid: '([^']+)'\}\)")
 _OUTBOUND = re.compile(r"MATCH p=\(n \{objectid: '([^']+)'\}\)-\[:([\w|]+)\]->\(b\)")
-_FIRST_HOPS = re.compile(r"MATCH p=\(s:User \{objectid: '([^']+)'\}\)-\[:([\w|]+)\]->\(m\)")
+_FIRST_HOPS = re.compile(r"MATCH p=\(s:(\w+) \{objectid: '([^']+)'\}\)-\[:([\w|]+)\]->\(m\)")
+_STARTS = re.compile(r"MATCH \(s:(\w+)\) WHERE (.+) RETURN s ORDER BY")
+_DIRECT_RIGHTS = re.compile(r"MATCH p=\(s:(\w+)\)-\[:([\w|]+)\]->\(m\) WHERE (.+) RETURN p ORDER BY")
+_COUNT_LINKS = re.compile(r"MATCH \(a:(\w+)\)-\[:([\w|]+)\]->\(b:(\w+)\) RETURN count\(DISTINCT b\) AS linked")
+_ADMIN_ACCOUNTS = re.compile(
+    r"MATCH \(h:(\w+)\)-\[:([\w|]+)\]->\(r:(\w+)\) WHERE (h:.+?) AND (NOT r:.+) RETURN DISTINCT r"
+)
+_PEOPLE = re.compile(
+    r"MATCH \(r:(\w+)\)(?:-\[:([\w|]+)\*(\d+)\.\.(\d+)\]->\(g(?::(\w+))?\))? WHERE (.+) "
+    r"RETURN count\(DISTINCT r\) AS people"
+)
+_HAS_NODES = re.compile(r"MATCH \(n:(\w+)\)(?: WHERE \((n:\w+(?: OR n:\w+)*)\))? RETURN n LIMIT 1$")
+_ID_LIST = r"\[(?:'(?:\\.|[^'\\])*'(?:, )?)*\]"
+_ID = re.compile(r"'((?:\\.|[^'\\])*)'")
+
+#: The conditions ``cypher.py`` writes on one node. ``v`` is its variable.
+_CONDITION = re.compile(
+    r"\((?P<v0>\w)\)<-\[:(?P<in_kinds>[\w|]+)\]-\(:(?P<in_label>\w+)(?P<in_enabled> \{enabled: true\})?\)"
+    r"|\((?P<v1>\w)\)-\[:(?P<out_kinds>[\w|]+)\]->\(:(?P<out_label>\w+)\)"
+    r"|(?P<v2>\w)\.objectid IN (?P<ids>" + _ID_LIST + r")"
+    r"|(?P<v3>\w)\.objectid > '(?P<after>[^']+)'"
+    r"|(?P<v4>\w)\.(?P<null>\w+) IS NULL"
+    r"|(?P<v5>\w)\.(?P<prop>\w+) = (?:(?P<bool>true|false)|'(?P<text>[^']*)')"
+    r"|(?P<v6>\w):(?P<label>\w+)"
+    r"|(?P<word>AND|OR|NOT|\(|\))|\s+"
+)
+
+Test = Callable[[DemoNode], bool]
+
+
+def _compile(g: DemoGraph, where: str) -> Test:
+    """A WHERE clause of ``cypher.py`` about one variable, as a test on a node."""
+    tokens: list[str | Test] = []
+    at = 0
+    while at < len(where):
+        m = _CONDITION.match(where, at)
+        if m is None:
+            raise QueryError(f"The demo backend does not understand this condition: {where[at : at + 80]}")
+        at = m.end()
+        if m["word"]:
+            tokens.append(m["word"])
+        elif m.group().strip():
+            tokens.append(_condition(g, m))
+
+    def parse_or(i: int) -> tuple[Test, int]:
+        left, i = parse_and(i)
+        while i < len(tokens) and tokens[i] == "OR":
+            right, i = parse_and(i + 1)
+            left = (lambda a, b: lambda n: a(n) or b(n))(left, right)
+        return left, i
+
+    def parse_and(i: int) -> tuple[Test, int]:
+        left, i = parse_one(i)
+        while i < len(tokens) and tokens[i] == "AND":
+            right, i = parse_one(i + 1)
+            left = (lambda a, b: lambda n: a(n) and b(n))(left, right)
+        return left, i
+
+    def parse_one(i: int) -> tuple[Test, int]:
+        token = tokens[i]
+        if token == "NOT":
+            inner, i = parse_one(i + 1)
+            return (lambda n: not inner(n)), i
+        if token == "(":
+            inner, i = parse_or(i + 1)
+            return inner, i + 1  # the closing parenthesis
+        assert callable(token)
+        return token, i + 1
+
+    return parse_or(0)[0]
+
+
+def _condition(g: DemoGraph, m: re.Match[str]) -> Test:
+    if m["in_kinds"]:
+        kinds, label, enabled = set(m["in_kinds"].split("|")), m["in_label"], bool(m["in_enabled"])
+        return lambda n: any(
+            k in kinds and g.nodes[s].kind == label and (g.nodes[s].enabled or not enabled)
+            for k, s in g.inbound.get(n.id, ())
+        )
+    if m["out_kinds"]:
+        kinds, label = set(m["out_kinds"].split("|")), m["out_label"]
+        return lambda n: any(k in kinds and g.nodes[d].kind == label for k, d in g.out.get(n.id, ()))
+    if m["ids"] is not None:
+        ids = set(_ID.findall(m["ids"]))
+        return lambda n: n.objectid in ids
+    if m["after"]:
+        after = m["after"]
+        return lambda n: n.objectid > after
+    if m["null"]:
+        name = m["null"]
+        return lambda n: _properties(n).get(name) is None
+    if m["prop"]:
+        name = m["prop"]
+        value: object = m["text"] if m["bool"] is None else m["bool"] == "true"
+        return lambda n: _properties(n).get(name) == value
+    label = m["label"]
+    return lambda n: n.tier_zero if label == TZ else n.kind == label
 
 
 class DemoExecutor:
@@ -308,11 +513,49 @@ class DemoExecutor:
                     frontier.append((src, depth + 1))
         return users
 
+    def _select(self, label: str, where: str) -> list[DemoNode]:
+        """The nodes of one kind that meet a WHERE clause, by objectid."""
+        test = _compile(self.g, where)
+        return sorted((n for n in self.g.nodes.values() if n.kind == label and test(n)), key=lambda n: n.objectid)
+
+    def _linked(self, src: str, rels: str, dst: str) -> list[tuple[int, int]]:
+        nodes, kinds = self.g.nodes, set(rels.split("|"))
+        return [
+            (s, d)
+            for s, out in self.g.out.items()
+            if nodes[s].kind == src
+            for k, d in out
+            if k in kinds and nodes[d].kind == dst
+        ]
+
+    def _people(self, root: str, via: str | None, low: str, high: str, label: str | None, where: str) -> int:
+        """Accounts of one kind that meet ``where`` and get to a node of kind ``label`` / in the id list."""
+        named = re.search(r" AND (?:\()?g\.objectid IN .*$", where)
+        roots = {n.id for n in self._select(root, where[: named.start()] if named else where)}
+        if via is None:
+            return len(roots)
+        g, kinds = self.g, set(via.split("|"))
+        if named:
+            ends = {g.by_oid[oid].id for oid in _ID.findall(named.group()) if oid in g.by_oid}
+        else:
+            ends = {n.id for n in g.nodes.values() if n.kind == label}
+        seen, frontier = set(ends), set(ends)
+        found = set(ends) if int(low) == 0 else set()
+        for _ in range(int(high)):
+            frontier = {s for d in frontier for k, s in g.inbound.get(d, ()) if k in kinds}
+            found |= frontier
+            frontier -= seen
+            seen |= frontier
+        return len(found & roots)
+
     async def run(self, query: str) -> Any:
         self.log.append(query)
         result = self._answer(query)
         for edge in result["data"]["edges"]:
             edge["lastSeen"] = self.last_seen
+            held = self.g.edge_properties.get((int(edge["source"]), edge["kind"], int(edge["target"])))
+            if held:
+                edge["properties"] = held
         return result
 
     def _answer(self, query: str) -> dict[str, Any]:
@@ -327,21 +570,34 @@ class DemoExecutor:
         if query.startswith("MATCH (d:Domain)"):
             return _graph([n for n in g.nodes.values() if n.kind == "Domain"][:limit])
 
-        if m := re.match(r"MATCH \(s:(\w+)\) WHERE", query):
-            label = m.group(1)
-            after = re.search(r"s\.objectid > '([^']+)'", query)
-            nodes = sorted(
-                (
-                    n
-                    for n in g.nodes.values()
-                    if n.kind == label
-                    and not n.tier_zero
-                    and (label != "User" or n.enabled)
-                    and (after is None or n.objectid > after.group(1))
-                ),
-                key=lambda n: n.objectid,
-            )
-            return _graph(nodes[:limit])
+        if m := _STARTS.match(query):
+            return _graph(self._select(m.group(1), m.group(2))[:limit])
+
+        if m := _HAS_NODES.match(query):
+            label, others = m.groups()
+            wanted = {o.removeprefix("n:") for o in others.split(" OR ")} if others else {label}
+            return _graph([n for n in g.nodes.values() if n.kind in wanted and (n.tier_zero or not others)][:1])
+
+        if m := _DIRECT_RIGHTS.match(query):
+            label, rels, where = m.groups()
+            allowed = set(rels.split("|"))
+            holders = self._select(label, where)
+            held = [(n.id, k, dst) for n in holders for k, dst in g.out.get(n.id, ()) if k in allowed][:limit]
+            return _graph([g.nodes[i] for i in dict.fromkeys(i for s, _, d in held for i in (s, d))], held)
+
+        if m := _COUNT_LINKS.match(query):
+            src, rels, dst_label = m.groups()
+            linked = self._linked(src, rels, dst_label)
+            return _graph([], literals=[("linked", len({d for _, d in linked}))])
+
+        if m := _ADMIN_ACCOUNTS.match(query):
+            src, rels, dst_label, owner, account = m.groups()
+            is_owner, is_account = _compile(g, owner), _compile(g, account)
+            own = {d for s, d in self._linked(src, rels, dst_label) if is_owner(g.nodes[s]) and is_account(g.nodes[d])}
+            return _graph(sorted((g.nodes[i] for i in own), key=lambda n: n.objectid)[:limit])
+
+        if m := _PEOPLE.match(query):
+            return _graph([], literals=[("people", self._people(*m.groups()))])
 
         if m := re.match(r"MATCH \(n:(\w+)\)(?: WHERE n\.objectid > '([^']+)')? RETURN n ORDER BY", query):
             label, after_oid = m.groups()
@@ -390,7 +646,7 @@ class DemoExecutor:
             return _graph([node, *(g.nodes[d] for _, _, d in edges)], edges)
 
         if m := _FIRST_HOPS.match(query):
-            oid, rels = m.groups()
+            _, oid, rels = m.groups()
             start = g.by_oid.get(oid)
             if start is None:
                 return _graph([])
@@ -399,7 +655,7 @@ class DemoExecutor:
             return _graph([start, *(g.nodes[d] for _, _, d in edges)], edges)
 
         if m := _TO_GROUPS.search(query):
-            fn, label, oid, rels, max_hops = m.groups()
+            fn, label, oid, rels, max_hops, waypoint = m.groups()
             start = g.by_oid.get(oid)
             if start is None or start.kind != label:
                 return _graph([])
@@ -423,7 +679,7 @@ class DemoExecutor:
             group_nodes = {start.id: start}
             group_edges = set()
             groups = sorted(
-                n for n in depth if n != start.id and g.nodes[n].kind == "Group" and not g.nodes[n].tier_zero
+                n for n in depth if n != start.id and g.nodes[n].kind == waypoint and not g.nodes[n].tier_zero
             )
             for gid in groups[:limit]:
                 stack = [gid]
@@ -504,13 +760,6 @@ class DemoExecutor:
                     on_path[cur] = g.nodes[cur]
                     cur = prev
             return _graph(list(on_path.values()), sorted(path_edges))
-
-        if "AS members" in query:
-            group_match = re.search(r"g:Group \{objectid: '([^']+)'\}", query)
-            if group_match is None or group_match.group(1) not in g.by_oid:
-                return _graph([], literals=[("members", 0)])
-            group = g.by_oid[group_match.group(1)]
-            return _graph([], literals=[("members", len(self._members({group.id}, 10)))])
 
         if "AS users" in query:
             ids = [i for lst in re.findall(r"IN \[(.*?)\]", query) for i in re.findall(r"'([^']+)'", lst)]

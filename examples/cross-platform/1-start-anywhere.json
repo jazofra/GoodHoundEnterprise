@@ -1,0 +1,1608 @@
+{
+  "tenant": "demo (CONTOSO.LOCAL)",
+  "generated_at": "2026-11-06T18:42:59+00:00",
+  "summary": {
+    "Tenant": "demo (CONTOSO.LOCAL)",
+    "Generated (UTC)": "2026-11-06 18:42",
+    "Domains": "CONTOSO.LOCAL",
+    "Risk model": "probability",
+    "Attacks can start on": "Active Directory 387, Azure / Entra ID 2, Okta 319, GitHub 50, CyberArk 0, SQL Server 1 (people with an account there; each person is counted once below)",
+    "Enabled non-Tier Zero people": "426",
+    "Non-Tier Zero people with a path": "425",
+    "% of enabled non-Tier Zero people with a path": "99.8%",
+    "Probability-weighted exposure": "51.85%",
+    "Exposure after the remediation plan": "17.94% after 5 fixes (see the plan)",
+    "Start nodes with a path (total paths)": "18",
+    "History": "First run for this tenant: baseline recorded",
+    "Tier Zero people's accounts outside Tier Zero": "Azure 1: the same person's main account is Tier Zero, these are not",
+    "Platforms crossed besides AD": "Azure (40 kinds), Okta (31 kinds), GitHub (32 kinds), CyberArk (11 kinds), MSSQL (22 kinds), ShareHound (23 kinds); 1 dual-control platforms (x0.25 per approval)",
+    "Start nodes also searched over reliable relationships": "12 (14 searches): their shortest paths use a relationship below a reliability tier (0.8 and 0.6), so longer paths over the kinds at or above it were looked for too",
+    "Calibration sensitivity": "100 trials, the odds of each relationship kind, of not being detected and of an aged session still working multiplied by e^N(0, 0.5) (about x1.6 either way). Rank Held = share of trials in which an item keeps its rank or a better one",
+    "Queries sent": "269"
+  },
+  "risk_model": "probability",
+  "exposure": 51.85,
+  "exposure_is_estimate": false,
+  "skipped_start_nodes": [],
+  "platforms": {
+    "Azure": [
+      "AZAKSContributor",
+      "AZAddMembers",
+      "AZAddOwner",
+      "AZAddSecret",
+      "AZAppAdmin",
+      "AZAutomationContributor",
+      "AZAvereContributor",
+      "AZCloudAppAdmin",
+      "AZContains",
+      "AZContributor",
+      "AZExecuteCommand",
+      "AZGetCertificates",
+      "AZGetKeys",
+      "AZGetSecrets",
+      "AZGlobalAdmin",
+      "AZHasRole",
+      "AZKeyVaultContributor",
+      "AZLogicAppContributor",
+      "AZMGAddMember",
+      "AZMGAddOwner",
+      "AZMGAddSecret",
+      "AZMGGrantAppRoles",
+      "AZMGGrantRole",
+      "AZManagedIdentity",
+      "AZMemberOf",
+      "AZNodeResourceGroup",
+      "AZOwner",
+      "AZOwns",
+      "AZPrivilegedAuthAdmin",
+      "AZPrivilegedRoleAdmin",
+      "AZResetPassword",
+      "AZRoleApprover",
+      "AZRoleEligible",
+      "AZRunsAs",
+      "AZUserAccessAdministrator",
+      "AZVMAdminLogin",
+      "AZVMContributor",
+      "AZWebsiteContributor",
+      "SyncedToADUser",
+      "SyncedToEntraUser"
+    ],
+    "Okta": [
+      "Okta_AddMember",
+      "Okta_AgentMemberOf",
+      "Okta_AgentPoolFor",
+      "Okta_ApiTokenFor",
+      "Okta_AppAdmin",
+      "Okta_Contains",
+      "Okta_GroupAdmin",
+      "Okta_GroupMembershipAdmin",
+      "Okta_GroupPull",
+      "Okta_HelpDeskAdmin",
+      "Okta_HostsAgent",
+      "Okta_IdentityProviderFor",
+      "Okta_InboundOrgSSO",
+      "Okta_InboundSSO",
+      "Okta_KerberosSSO",
+      "Okta_KeyOf",
+      "Okta_ManageApp",
+      "Okta_MemberOf",
+      "Okta_MembershipSync",
+      "Okta_MobileAdmin",
+      "Okta_OrgAdmin",
+      "Okta_OutboundOrgSSO",
+      "Okta_OutboundSSO",
+      "Okta_PasswordSync",
+      "Okta_ReadClientSecret",
+      "Okta_ReadPasswordUpdates",
+      "Okta_RealmContains",
+      "Okta_ResetFactors",
+      "Okta_ResetPassword",
+      "Okta_SecretOf",
+      "Okta_SuperAdmin"
+    ],
+    "GitHub": [
+      "GH_AdminTo",
+      "GH_CanAccessSecret",
+      "GH_CanAssumeIdentity",
+      "GH_CanCreateBranch",
+      "GH_CanCreateEnvironment",
+      "GH_CanCreateRepositoryWithRunnerAccess",
+      "GH_CanDeployToEnvironment",
+      "GH_CanEditEnvironment",
+      "GH_CanEditProtection",
+      "GH_CanInterceptJob",
+      "GH_CanPwnRequest",
+      "GH_CanReadSecret",
+      "GH_CanReadSecretScanningAlert",
+      "GH_CanRequestOIDCTokenFor",
+      "GH_CanUseRunner",
+      "GH_CanWriteBranch",
+      "GH_HasBaseRole",
+      "GH_HasRole",
+      "GH_HasRunner",
+      "GH_HasSecret",
+      "GH_HasVariable",
+      "GH_InheritedFrom",
+      "GH_InstalledAs",
+      "GH_ManageEnterpriseAdmins",
+      "GH_ManageEnterpriseMembers",
+      "GH_ManageEnterpriseOrganizationAdmins",
+      "GH_MemberOf",
+      "GH_Owns",
+      "GH_ScopedTo",
+      "GH_SyncedTo",
+      "GH_ValidToken",
+      "GH_WriteOrganizationCustomOrgRole"
+    ],
+    "CyberArk": [
+      "CyberArk_CanConnect",
+      "CyberArk_CanGrantAccessTo",
+      "CyberArk_CanHijackViaReconcile",
+      "CyberArk_CanRetrieveViaCCP",
+      "CyberArk_Contains",
+      "CyberArk_HasAccessTo",
+      "CyberArk_ManagedBy",
+      "CyberArk_MemberOf",
+      "CyberArk_SyncsToADUser",
+      "CyberArk_SyncsToGroup",
+      "CyberArk_SyncsToUser"
+    ],
+    "MSSQL": [
+      "MSSQL_AddMember",
+      "MSSQL_ChangePassword",
+      "MSSQL_CoerceAndRelayToMSSQL",
+      "MSSQL_Contains",
+      "MSSQL_ControlDB",
+      "MSSQL_ControlServer",
+      "MSSQL_ExecuteAs",
+      "MSSQL_ExecuteAsOwner",
+      "MSSQL_ExecuteOnHost",
+      "MSSQL_GetAdminTGS",
+      "MSSQL_GetTGS",
+      "MSSQL_GrantAnyDBPermission",
+      "MSSQL_GrantAnyPermission",
+      "MSSQL_HasDBScopedCred",
+      "MSSQL_HasLogin",
+      "MSSQL_HasMappedCred",
+      "MSSQL_HasProxyCred",
+      "MSSQL_HostFor",
+      "MSSQL_LinkedAsAdmin",
+      "MSSQL_MemberOf",
+      "MSSQL_Owns",
+      "MSSQL_ServiceAccountFor"
+    ],
+    "ShareHound": [
+      "CanDsControlAccess",
+      "CanDsReadProperty",
+      "CanDsWriteExtendedProperties",
+      "CanDsWriteProperty",
+      "CanEffectiveRead",
+      "CanEffectiveWrite",
+      "CanGenericAll",
+      "CanGenericRead",
+      "CanGenericWrite",
+      "CanNTFSAppendData",
+      "CanNTFSGenericAll",
+      "CanNTFSGenericRead",
+      "CanNTFSGenericWrite",
+      "CanNTFSReadData",
+      "CanNTFSWriteDacl",
+      "CanNTFSWriteData",
+      "CanNTFSWriteOwner",
+      "CanShareRead",
+      "CanShareWrite",
+      "CanWriteDacl",
+      "CanWriteOwner",
+      "HasNetworkShare",
+      "HostsNetworkShare"
+    ]
+  },
+  "starts": {
+    "AD": 387,
+    "Azure": 2,
+    "Okta": 319,
+    "GitHub": 50,
+    "CyberArk": 0,
+    "MSSQL": 1
+  },
+  "admin_accounts": {
+    "Azure": 1
+  },
+  "accounts_only": false,
+  "unlisted_starts": [],
+  "dual_control_platforms": 1,
+  "single_path_fallbacks": [],
+  "possibly_truncated": [],
+  "stitched": [],
+  "hop_limited": [],
+  "stitch_unavailable": false,
+  "resumed_queries": 0,
+  "reliable_searches": 14,
+  "reliable_search_start_nodes": 12,
+  "reliable_search_failed": [],
+  "reliable_search_unavailable": false,
+  "sensitivity": {
+    "trials": 100,
+    "spread": 0.5,
+    "spread_per_kind": {}
+  },
+  "settings_fingerprint": "110548c58b62e7b1",
+  "settings": {
+    "target_label": "Tag_Tier_Zero",
+    "target_objectid": null,
+    "max_hops": 10,
+    "domain_sid": null,
+    "max_path_cost": 31,
+    "per_action_detection": 0.05,
+    "session_half_life_days": 14.0,
+    "all_shortest_paths": true,
+    "reuse_suffixes": false,
+    "stitch": true,
+    "platforms": [
+      "auto"
+    ],
+    "start_from": [],
+    "dual_control_probability": 0.25,
+    "reliable_search": true,
+    "reliable_thresholds": [
+      0.8,
+      0.6
+    ],
+    "shared_controls": {},
+    "plan_candidates": 15
+  },
+  "busiest_paths": [
+    {
+      "uid": "b99bfea88f4e13d29d59a53720e6f1ed",
+      "start": {
+        "platform": "AD",
+        "name": "DOMAIN USERS@CONTOSO.LOCAL",
+        "objectid": "S-1-5-21-1004336348-1177238915-682003330-513",
+        "kind": "Group"
+      },
+      "members": 387,
+      "percentage": 90.8,
+      "hops": 2,
+      "stitched": false,
+      "actions": 2,
+      "cost": 3,
+      "path_probability": 0.207538,
+      "reach_probability": 0.207538,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 18.85,
+      "rank_held": 97.0,
+      "path": "DOMAIN USERS@CONTOSO.LOCAL - CanRDP -> APP01.CONTOSO.LOCAL - HasSession -> ADM.KLEE@CONTOSO.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-513",
+          "kind": "CanRDP",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1303",
+          "target_name": "APP01.CONTOSO.LOCAL",
+          "probability": 0.38,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1303",
+          "kind": "HasSession",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1106",
+          "target_name": "ADM.KLEE@CONTOSO.LOCAL",
+          "probability": 0.546153,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-513'})-[:CanRDP]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1303'})-[:HasSession]->(n2 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1106'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "a2cb004b87a7ecf375670a62bd4501f2",
+      "start": {
+        "platform": "AD",
+        "name": "IT SUPPORT@CONTOSO.LOCAL",
+        "objectid": "S-1-5-21-1004336348-1177238915-682003330-1202",
+        "kind": "Group"
+      },
+      "members": 40,
+      "percentage": 9.4,
+      "hops": 5,
+      "stitched": false,
+      "actions": 1,
+      "cost": 1,
+      "path_probability": 0.855,
+      "reach_probability": 0.958801,
+      "visible_paths": 3,
+      "reach_exact": true,
+      "risk": 9.0,
+      "rank_held": 97.0,
+      "path": "IT SUPPORT@CONTOSO.LOCAL - MemberOf -> SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> FS01.CONTOSO.LOCAL - HostsNetworkShare -> FS01.CONTOSO.LOCAL - HasNetworkShare -> \\\\FS01.CONTOSO.LOCAL\\IT - Contains -> \\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+      "edges": [
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1202",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1203",
+          "target_name": "SERVER ADMINS@CONTOSO.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1203",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1304",
+          "target_name": "FS01.CONTOSO.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1304",
+          "kind": "HostsNetworkShare",
+          "target": "SHAREHOST-FS01-DEMO",
+          "target_name": "FS01.CONTOSO.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "SHAREHOST-FS01-DEMO",
+          "kind": "HasNetworkShare",
+          "target": "SHARE-FS01-IT-DEMO",
+          "target_name": "\\\\FS01.CONTOSO.LOCAL\\IT",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "SHARE-FS01-IT-DEMO",
+          "kind": "Contains",
+          "target": "FILE-FS01-IT-ADMINS.KDBX-DEMO",
+          "target_name": "\\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1202'})-[:MemberOf]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1203'})-[:AdminTo]->(n2 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1304'})-[:HostsNetworkShare]->(n3 {objectid: 'SHAREHOST-FS01-DEMO'})-[:HasNetworkShare]->(n4 {objectid: 'SHARE-FS01-IT-DEMO'})-[:Contains]->(n5 {objectid: 'FILE-FS01-IT-ADMINS.KDBX-DEMO'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "6da9217f0bb07a4d1b127ec3268ec430",
+      "start": {
+        "platform": "AD",
+        "name": "SERVER ADMINS@CONTOSO.LOCAL",
+        "objectid": "S-1-5-21-1004336348-1177238915-682003330-1203",
+        "kind": "Group"
+      },
+      "members": 40,
+      "percentage": 9.4,
+      "hops": 4,
+      "stitched": false,
+      "actions": 1,
+      "cost": 1,
+      "path_probability": 0.855,
+      "reach_probability": 0.922709,
+      "visible_paths": 2,
+      "reach_exact": true,
+      "risk": 8.66,
+      "rank_held": 93.0,
+      "path": "SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> FS01.CONTOSO.LOCAL - HostsNetworkShare -> FS01.CONTOSO.LOCAL - HasNetworkShare -> \\\\FS01.CONTOSO.LOCAL\\IT - Contains -> \\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+      "edges": [
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1203",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1304",
+          "target_name": "FS01.CONTOSO.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1304",
+          "kind": "HostsNetworkShare",
+          "target": "SHAREHOST-FS01-DEMO",
+          "target_name": "FS01.CONTOSO.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "SHAREHOST-FS01-DEMO",
+          "kind": "HasNetworkShare",
+          "target": "SHARE-FS01-IT-DEMO",
+          "target_name": "\\\\FS01.CONTOSO.LOCAL\\IT",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "SHARE-FS01-IT-DEMO",
+          "kind": "Contains",
+          "target": "FILE-FS01-IT-ADMINS.KDBX-DEMO",
+          "target_name": "\\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1203'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1304'})-[:HostsNetworkShare]->(n2 {objectid: 'SHAREHOST-FS01-DEMO'})-[:HasNetworkShare]->(n3 {objectid: 'SHARE-FS01-IT-DEMO'})-[:Contains]->(n4 {objectid: 'FILE-FS01-IT-ADMINS.KDBX-DEMO'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "80b19bd8d829c87388cf044ff23287e2",
+      "start": {
+        "platform": "GitHub",
+        "name": "CONTOSO/DEVELOPERS",
+        "objectid": "GHTEAM-DEVELOPERS-DEMO",
+        "kind": "GH_Team"
+      },
+      "members": 45,
+      "percentage": 10.6,
+      "hops": 3,
+      "stitched": false,
+      "actions": 2,
+      "cost": 2,
+      "path_probability": 0.728769,
+      "reach_probability": 0.728769,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 7.7,
+      "rank_held": 32.0,
+      "path": "CONTOSO/DEVELOPERS - GH_HasRole -> CONTOSO/API/SECURITY - GH_CanReadSecretScanningAlert -> CONTOSO/API ALERT 7 - GH_ValidToken -> OCTO-OWNER",
+      "edges": [
+        {
+          "source": "GHTEAM-DEVELOPERS-DEMO",
+          "kind": "GH_HasRole",
+          "target": "GHROLE-API-SECURITY-DEMO",
+          "target_name": "CONTOSO/API/SECURITY",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "GHROLE-API-SECURITY-DEMO",
+          "kind": "GH_CanReadSecretScanningAlert",
+          "target": "GHALERT-API-7-DEMO",
+          "target_name": "CONTOSO/API ALERT 7",
+          "probability": 0.9025,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "GHALERT-API-7-DEMO",
+          "kind": "GH_ValidToken",
+          "target": "GHUSER-OCTO-OWNER-DEMO",
+          "target_name": "OCTO-OWNER",
+          "probability": 0.8075,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'GHTEAM-DEVELOPERS-DEMO'})-[:GH_HasRole]->(n1 {objectid: 'GHROLE-API-SECURITY-DEMO'})-[:GH_CanReadSecretScanningAlert]->(n2 {objectid: 'GHALERT-API-7-DEMO'})-[:GH_ValidToken]->(n3 {objectid: 'GHUSER-OCTO-OWNER-DEMO'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "d82b79d843581c01461df959d3c66f67",
+      "start": {
+        "platform": "AD",
+        "name": "FINANCE@CONTOSO.LOCAL",
+        "objectid": "S-1-5-21-1004336348-1177238915-682003330-1207",
+        "kind": "Group"
+      },
+      "members": 38,
+      "percentage": 8.9,
+      "hops": 1,
+      "stitched": false,
+      "actions": 1,
+      "cost": 2,
+      "path_probability": 0.855,
+      "reach_probability": 0.855,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 7.63,
+      "rank_held": 78.0,
+      "path": "FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1207",
+          "kind": "ADCSESC1",
+          "target": "S-1-5-21-1004336348-1177238915-682003330",
+          "target_name": "CONTOSO.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1207'})-[:ADCSESC1]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330'}) RETURN p LIMIT 1"
+    }
+  ],
+  "weakest_links": [
+    {
+      "link": "APP01.CONTOSO.LOCAL - HasSession -> ADM.KLEE@CONTOSO.LOCAL",
+      "source": "S-1-5-21-1004336348-1177238915-682003330-1303",
+      "kind": "HasSession",
+      "target": "S-1-5-21-1004336348-1177238915-682003330-1106",
+      "paths": 11,
+      "percentage": 61.1,
+      "users_exposed": 387,
+      "exposure_removed": 11.19,
+      "estimate": false,
+      "rank_held": 93.0,
+      "hint": "Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions).",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1303'})-[:HasSession]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1106'}) RETURN p LIMIT 1"
+    },
+    {
+      "link": "DOMAIN USERS@CONTOSO.LOCAL - CanRDP -> APP01.CONTOSO.LOCAL",
+      "source": "S-1-5-21-1004336348-1177238915-682003330-513",
+      "kind": "CanRDP",
+      "target": "S-1-5-21-1004336348-1177238915-682003330-1303",
+      "paths": 11,
+      "percentage": 61.1,
+      "users_exposed": 387,
+      "exposure_removed": 11.19,
+      "estimate": false,
+      "rank_held": 97.0,
+      "hint": "Restrict Remote Desktop Users / RDP logon rights.",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-513'})-[:CanRDP]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1303'}) RETURN p LIMIT 1"
+    },
+    {
+      "link": "FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL",
+      "source": "S-1-5-21-1004336348-1177238915-682003330-1207",
+      "kind": "ADCSESC1",
+      "target": "S-1-5-21-1004336348-1177238915-682003330",
+      "paths": 1,
+      "percentage": 5.6,
+      "users_exposed": 38,
+      "exposure_removed": 5.9,
+      "estimate": false,
+      "rank_held": 81.0,
+      "hint": "Fix the vulnerable certificate template (ESC1).",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1207'})-[:ADCSESC1]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330'}) RETURN p LIMIT 1"
+    },
+    {
+      "link": "EXTERNAL SUPPORT DESK@CONTOSO.OKTA.COM - Okta_HelpDeskAdmin -> USER0050@CONTOSO.COM",
+      "source": "OKTAGROUP-DESK-DEMO",
+      "kind": "Okta_HelpDeskAdmin",
+      "target": "OKTAUSER-USER0050-DEMO",
+      "paths": 1,
+      "percentage": 5.6,
+      "users_exposed": 30,
+      "exposure_removed": 5.18,
+      "estimate": false,
+      "rank_held": 76.0,
+      "hint": "Scope the help desk role to groups without administrators.",
+      "query": "MATCH p=(n0 {objectid: 'OKTAGROUP-DESK-DEMO'})-[:Okta_HelpDeskAdmin]->(n1 {objectid: 'OKTAUSER-USER0050-DEMO'}) RETURN p LIMIT 1"
+    },
+    {
+      "link": "MARKETING@CONTOSO.LOCAL - CanEffectiveRead -> \\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+      "source": "S-1-5-21-1004336348-1177238915-682003330-1208",
+      "kind": "CanEffectiveRead",
+      "target": "FILE-FS01-IT-ADMINS.KDBX-DEMO",
+      "paths": 1,
+      "percentage": 5.6,
+      "users_exposed": 34,
+      "exposure_removed": 4.49,
+      "estimate": false,
+      "rank_held": 89.0,
+      "hint": "Remove the read permission on the share or the folder.",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1208'})-[:CanEffectiveRead]->(n1 {objectid: 'FILE-FS01-IT-ADMINS.KDBX-DEMO'}) RETURN p LIMIT 1"
+    }
+  ],
+  "remediation_plan": [
+    {
+      "step": 1,
+      "link": "APP01.CONTOSO.LOCAL - HasSession -> ADM.KLEE@CONTOSO.LOCAL",
+      "source": "S-1-5-21-1004336348-1177238915-682003330-1303",
+      "kind": "HasSession",
+      "target": "S-1-5-21-1004336348-1177238915-682003330-1106",
+      "exposure_removed": 11.19,
+      "exposure_after": 40.66,
+      "estimate": false,
+      "complete": true,
+      "hint": "Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions).",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1303'})-[:HasSession]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1106'}) RETURN p LIMIT 1"
+    },
+    {
+      "step": 2,
+      "link": "FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL",
+      "source": "S-1-5-21-1004336348-1177238915-682003330-1207",
+      "kind": "ADCSESC1",
+      "target": "S-1-5-21-1004336348-1177238915-682003330",
+      "exposure_removed": 7.43,
+      "exposure_after": 33.23,
+      "estimate": false,
+      "complete": true,
+      "hint": "Fix the vulnerable certificate template (ESC1).",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1207'})-[:ADCSESC1]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330'}) RETURN p LIMIT 1"
+    },
+    {
+      "step": 3,
+      "link": "MARKETING@CONTOSO.LOCAL - CanEffectiveRead -> \\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+      "source": "S-1-5-21-1004336348-1177238915-682003330-1208",
+      "kind": "CanEffectiveRead",
+      "target": "FILE-FS01-IT-ADMINS.KDBX-DEMO",
+      "exposure_removed": 5.66,
+      "exposure_after": 27.57,
+      "estimate": false,
+      "complete": true,
+      "hint": "Remove the read permission on the share or the folder.",
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1208'})-[:CanEffectiveRead]->(n1 {objectid: 'FILE-FS01-IT-ADMINS.KDBX-DEMO'}) RETURN p LIMIT 1"
+    },
+    {
+      "step": 4,
+      "link": "EXTERNAL SUPPORT DESK@CONTOSO.OKTA.COM - Okta_HelpDeskAdmin -> USER0050@CONTOSO.COM",
+      "source": "OKTAGROUP-DESK-DEMO",
+      "kind": "Okta_HelpDeskAdmin",
+      "target": "OKTAUSER-USER0050-DEMO",
+      "exposure_removed": 5.18,
+      "exposure_after": 22.39,
+      "estimate": false,
+      "complete": true,
+      "hint": "Scope the help desk role to groups without administrators.",
+      "query": "MATCH p=(n0 {objectid: 'OKTAGROUP-DESK-DEMO'})-[:Okta_HelpDeskAdmin]->(n1 {objectid: 'OKTAUSER-USER0050-DEMO'}) RETURN p LIMIT 1"
+    },
+    {
+      "step": 5,
+      "link": "CONTOSO/API ALERT 7 - GH_ValidToken -> OCTO-OWNER",
+      "source": "GHALERT-API-7-DEMO",
+      "kind": "GH_ValidToken",
+      "target": "GHUSER-OCTO-OWNER-DEMO",
+      "exposure_removed": 4.45,
+      "exposure_after": 17.94,
+      "estimate": false,
+      "complete": true,
+      "hint": "Revoke the leaked token.",
+      "query": "MATCH p=(n0 {objectid: 'GHALERT-API-7-DEMO'})-[:GH_ValidToken]->(n1 {objectid: 'GHUSER-OCTO-OWNER-DEMO'}) RETURN p LIMIT 1"
+    }
+  ],
+  "all_paths": [
+    {
+      "uid": "b99bfea88f4e13d29d59a53720e6f1ed",
+      "start": {
+        "platform": "AD",
+        "name": "DOMAIN USERS@CONTOSO.LOCAL",
+        "objectid": "S-1-5-21-1004336348-1177238915-682003330-513",
+        "kind": "Group"
+      },
+      "members": 387,
+      "percentage": 90.8,
+      "hops": 2,
+      "stitched": false,
+      "actions": 2,
+      "cost": 3,
+      "path_probability": 0.207538,
+      "reach_probability": 0.207538,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 18.85,
+      "rank_held": 97.0,
+      "path": "DOMAIN USERS@CONTOSO.LOCAL - CanRDP -> APP01.CONTOSO.LOCAL - HasSession -> ADM.KLEE@CONTOSO.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-513",
+          "kind": "CanRDP",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1303",
+          "target_name": "APP01.CONTOSO.LOCAL",
+          "probability": 0.38,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1303",
+          "kind": "HasSession",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1106",
+          "target_name": "ADM.KLEE@CONTOSO.LOCAL",
+          "probability": 0.546153,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-513'})-[:CanRDP]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1303'})-[:HasSession]->(n2 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1106'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "a2cb004b87a7ecf375670a62bd4501f2",
+      "start": {
+        "platform": "AD",
+        "name": "IT SUPPORT@CONTOSO.LOCAL",
+        "objectid": "S-1-5-21-1004336348-1177238915-682003330-1202",
+        "kind": "Group"
+      },
+      "members": 40,
+      "percentage": 9.4,
+      "hops": 5,
+      "stitched": false,
+      "actions": 1,
+      "cost": 1,
+      "path_probability": 0.855,
+      "reach_probability": 0.958801,
+      "visible_paths": 3,
+      "reach_exact": true,
+      "risk": 9.0,
+      "rank_held": 97.0,
+      "path": "IT SUPPORT@CONTOSO.LOCAL - MemberOf -> SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> FS01.CONTOSO.LOCAL - HostsNetworkShare -> FS01.CONTOSO.LOCAL - HasNetworkShare -> \\\\FS01.CONTOSO.LOCAL\\IT - Contains -> \\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+      "edges": [
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1202",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1203",
+          "target_name": "SERVER ADMINS@CONTOSO.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1203",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1304",
+          "target_name": "FS01.CONTOSO.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1304",
+          "kind": "HostsNetworkShare",
+          "target": "SHAREHOST-FS01-DEMO",
+          "target_name": "FS01.CONTOSO.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "SHAREHOST-FS01-DEMO",
+          "kind": "HasNetworkShare",
+          "target": "SHARE-FS01-IT-DEMO",
+          "target_name": "\\\\FS01.CONTOSO.LOCAL\\IT",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "SHARE-FS01-IT-DEMO",
+          "kind": "Contains",
+          "target": "FILE-FS01-IT-ADMINS.KDBX-DEMO",
+          "target_name": "\\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1202'})-[:MemberOf]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1203'})-[:AdminTo]->(n2 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1304'})-[:HostsNetworkShare]->(n3 {objectid: 'SHAREHOST-FS01-DEMO'})-[:HasNetworkShare]->(n4 {objectid: 'SHARE-FS01-IT-DEMO'})-[:Contains]->(n5 {objectid: 'FILE-FS01-IT-ADMINS.KDBX-DEMO'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "6da9217f0bb07a4d1b127ec3268ec430",
+      "start": {
+        "platform": "AD",
+        "name": "SERVER ADMINS@CONTOSO.LOCAL",
+        "objectid": "S-1-5-21-1004336348-1177238915-682003330-1203",
+        "kind": "Group"
+      },
+      "members": 40,
+      "percentage": 9.4,
+      "hops": 4,
+      "stitched": false,
+      "actions": 1,
+      "cost": 1,
+      "path_probability": 0.855,
+      "reach_probability": 0.922709,
+      "visible_paths": 2,
+      "reach_exact": true,
+      "risk": 8.66,
+      "rank_held": 93.0,
+      "path": "SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> FS01.CONTOSO.LOCAL - HostsNetworkShare -> FS01.CONTOSO.LOCAL - HasNetworkShare -> \\\\FS01.CONTOSO.LOCAL\\IT - Contains -> \\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+      "edges": [
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1203",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1304",
+          "target_name": "FS01.CONTOSO.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1304",
+          "kind": "HostsNetworkShare",
+          "target": "SHAREHOST-FS01-DEMO",
+          "target_name": "FS01.CONTOSO.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "SHAREHOST-FS01-DEMO",
+          "kind": "HasNetworkShare",
+          "target": "SHARE-FS01-IT-DEMO",
+          "target_name": "\\\\FS01.CONTOSO.LOCAL\\IT",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "SHARE-FS01-IT-DEMO",
+          "kind": "Contains",
+          "target": "FILE-FS01-IT-ADMINS.KDBX-DEMO",
+          "target_name": "\\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1203'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1304'})-[:HostsNetworkShare]->(n2 {objectid: 'SHAREHOST-FS01-DEMO'})-[:HasNetworkShare]->(n3 {objectid: 'SHARE-FS01-IT-DEMO'})-[:Contains]->(n4 {objectid: 'FILE-FS01-IT-ADMINS.KDBX-DEMO'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "80b19bd8d829c87388cf044ff23287e2",
+      "start": {
+        "platform": "GitHub",
+        "name": "CONTOSO/DEVELOPERS",
+        "objectid": "GHTEAM-DEVELOPERS-DEMO",
+        "kind": "GH_Team"
+      },
+      "members": 45,
+      "percentage": 10.6,
+      "hops": 3,
+      "stitched": false,
+      "actions": 2,
+      "cost": 2,
+      "path_probability": 0.728769,
+      "reach_probability": 0.728769,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 7.7,
+      "rank_held": 32.0,
+      "path": "CONTOSO/DEVELOPERS - GH_HasRole -> CONTOSO/API/SECURITY - GH_CanReadSecretScanningAlert -> CONTOSO/API ALERT 7 - GH_ValidToken -> OCTO-OWNER",
+      "edges": [
+        {
+          "source": "GHTEAM-DEVELOPERS-DEMO",
+          "kind": "GH_HasRole",
+          "target": "GHROLE-API-SECURITY-DEMO",
+          "target_name": "CONTOSO/API/SECURITY",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "GHROLE-API-SECURITY-DEMO",
+          "kind": "GH_CanReadSecretScanningAlert",
+          "target": "GHALERT-API-7-DEMO",
+          "target_name": "CONTOSO/API ALERT 7",
+          "probability": 0.9025,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "GHALERT-API-7-DEMO",
+          "kind": "GH_ValidToken",
+          "target": "GHUSER-OCTO-OWNER-DEMO",
+          "target_name": "OCTO-OWNER",
+          "probability": 0.8075,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'GHTEAM-DEVELOPERS-DEMO'})-[:GH_HasRole]->(n1 {objectid: 'GHROLE-API-SECURITY-DEMO'})-[:GH_CanReadSecretScanningAlert]->(n2 {objectid: 'GHALERT-API-7-DEMO'})-[:GH_ValidToken]->(n3 {objectid: 'GHUSER-OCTO-OWNER-DEMO'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "d82b79d843581c01461df959d3c66f67",
+      "start": {
+        "platform": "AD",
+        "name": "FINANCE@CONTOSO.LOCAL",
+        "objectid": "S-1-5-21-1004336348-1177238915-682003330-1207",
+        "kind": "Group"
+      },
+      "members": 38,
+      "percentage": 8.9,
+      "hops": 1,
+      "stitched": false,
+      "actions": 1,
+      "cost": 2,
+      "path_probability": 0.855,
+      "reach_probability": 0.855,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 7.63,
+      "rank_held": 78.0,
+      "path": "FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1207",
+          "kind": "ADCSESC1",
+          "target": "S-1-5-21-1004336348-1177238915-682003330",
+          "target_name": "CONTOSO.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1207'})-[:ADCSESC1]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "063a1c1fa9c25224c8c89ce8db06487c",
+      "start": {
+        "platform": "AD",
+        "name": "MARKETING@CONTOSO.LOCAL",
+        "objectid": "S-1-5-21-1004336348-1177238915-682003330-1208",
+        "kind": "Group"
+      },
+      "members": 34,
+      "percentage": 8.0,
+      "hops": 1,
+      "stitched": false,
+      "actions": 1,
+      "cost": 1,
+      "path_probability": 0.9025,
+      "reach_probability": 0.923341,
+      "visible_paths": 2,
+      "reach_exact": true,
+      "risk": 7.37,
+      "rank_held": null,
+      "path": "MARKETING@CONTOSO.LOCAL - CanEffectiveRead -> \\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+      "edges": [
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1208",
+          "kind": "CanEffectiveRead",
+          "target": "FILE-FS01-IT-ADMINS.KDBX-DEMO",
+          "target_name": "\\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+          "probability": 0.9025,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1208'})-[:CanEffectiveRead]->(n1 {objectid: 'FILE-FS01-IT-ADMINS.KDBX-DEMO'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "0e926775b0297749a9955fb40b7b84d3",
+      "start": {
+        "platform": "AD",
+        "name": "HELPDESK@CONTOSO.LOCAL",
+        "objectid": "S-1-5-21-1004336348-1177238915-682003330-1201",
+        "kind": "Group"
+      },
+      "members": 29,
+      "percentage": 6.8,
+      "hops": 6,
+      "stitched": false,
+      "actions": 1,
+      "cost": 1,
+      "path_probability": 0.855,
+      "reach_probability": 0.98334,
+      "visible_paths": 6,
+      "reach_exact": true,
+      "risk": 6.69,
+      "rank_held": null,
+      "path": "HELPDESK@CONTOSO.LOCAL - MemberOf -> IT SUPPORT@CONTOSO.LOCAL - MemberOf -> SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> FS01.CONTOSO.LOCAL - HostsNetworkShare -> FS01.CONTOSO.LOCAL - HasNetworkShare -> \\\\FS01.CONTOSO.LOCAL\\IT - Contains -> \\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+      "edges": [
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1201",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1202",
+          "target_name": "IT SUPPORT@CONTOSO.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1202",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1203",
+          "target_name": "SERVER ADMINS@CONTOSO.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1203",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1304",
+          "target_name": "FS01.CONTOSO.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1304",
+          "kind": "HostsNetworkShare",
+          "target": "SHAREHOST-FS01-DEMO",
+          "target_name": "FS01.CONTOSO.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "SHAREHOST-FS01-DEMO",
+          "kind": "HasNetworkShare",
+          "target": "SHARE-FS01-IT-DEMO",
+          "target_name": "\\\\FS01.CONTOSO.LOCAL\\IT",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "SHARE-FS01-IT-DEMO",
+          "kind": "Contains",
+          "target": "FILE-FS01-IT-ADMINS.KDBX-DEMO",
+          "target_name": "\\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1201'})-[:MemberOf]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1202'})-[:MemberOf]->(n2 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1203'})-[:AdminTo]->(n3 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1304'})-[:HostsNetworkShare]->(n4 {objectid: 'SHAREHOST-FS01-DEMO'})-[:HasNetworkShare]->(n5 {objectid: 'SHARE-FS01-IT-DEMO'})-[:Contains]->(n6 {objectid: 'FILE-FS01-IT-ADMINS.KDBX-DEMO'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "a98f9099d8562338957aaf0be293d67b",
+      "start": {
+        "platform": "AD",
+        "name": "DEVELOPERS@CONTOSO.LOCAL",
+        "objectid": "S-1-5-21-1004336348-1177238915-682003330-1205",
+        "kind": "Group"
+      },
+      "members": 68,
+      "percentage": 16.0,
+      "hops": 3,
+      "stitched": false,
+      "actions": 3,
+      "cost": 5,
+      "path_probability": 0.399252,
+      "reach_probability": 0.399252,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 6.37,
+      "rank_held": null,
+      "path": "DEVELOPERS@CONTOSO.LOCAL - GenericWrite -> SQL ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1205",
+          "kind": "GenericWrite",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1204",
+          "target_name": "SQL ADMINS@CONTOSO.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1204",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1302",
+          "target_name": "SQL01.CONTOSO.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1302",
+          "kind": "HasSession",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1105",
+          "target_name": "ADM.JSMITH@CONTOSO.LOCAL",
+          "probability": 0.546153,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1205'})-[:GenericWrite]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1204'})-[:AdminTo]->(n2 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1302'})-[:HasSession]->(n3 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1105'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "ee627b5919da72562ee83c1aff399480",
+      "start": {
+        "platform": "Okta",
+        "name": "EXTERNAL SUPPORT DESK@CONTOSO.OKTA.COM",
+        "objectid": "OKTAGROUP-DESK-DEMO",
+        "kind": "Okta_Group"
+      },
+      "members": 30,
+      "percentage": 7.0,
+      "hops": 7,
+      "stitched": false,
+      "actions": 2,
+      "cost": 2,
+      "path_probability": 0.6498,
+      "reach_probability": 0.735827,
+      "visible_paths": 3,
+      "reach_exact": true,
+      "risk": 5.18,
+      "rank_held": null,
+      "path": "EXTERNAL SUPPORT DESK@CONTOSO.OKTA.COM - Okta_HelpDeskAdmin -> USER0050@CONTOSO.COM - Okta_MemberOf -> PLATFORM OPERATIONS@CONTOSO.OKTA.COM - Okta_MembershipSync -> SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> FS01.CONTOSO.LOCAL - HostsNetworkShare -> FS01.CONTOSO.LOCAL - HasNetworkShare -> \\\\FS01.CONTOSO.LOCAL\\IT - Contains -> \\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+      "edges": [
+        {
+          "source": "OKTAGROUP-DESK-DEMO",
+          "kind": "Okta_HelpDeskAdmin",
+          "target": "OKTAUSER-USER0050-DEMO",
+          "target_name": "USER0050@CONTOSO.COM",
+          "probability": 0.76,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "OKTAUSER-USER0050-DEMO",
+          "kind": "Okta_MemberOf",
+          "target": "OKTAGROUP-OPERATIONS-DEMO",
+          "target_name": "PLATFORM OPERATIONS@CONTOSO.OKTA.COM",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "OKTAGROUP-OPERATIONS-DEMO",
+          "kind": "Okta_MembershipSync",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1203",
+          "target_name": "SERVER ADMINS@CONTOSO.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1203",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1304",
+          "target_name": "FS01.CONTOSO.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1304",
+          "kind": "HostsNetworkShare",
+          "target": "SHAREHOST-FS01-DEMO",
+          "target_name": "FS01.CONTOSO.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "SHAREHOST-FS01-DEMO",
+          "kind": "HasNetworkShare",
+          "target": "SHARE-FS01-IT-DEMO",
+          "target_name": "\\\\FS01.CONTOSO.LOCAL\\IT",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "SHARE-FS01-IT-DEMO",
+          "kind": "Contains",
+          "target": "FILE-FS01-IT-ADMINS.KDBX-DEMO",
+          "target_name": "\\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'OKTAGROUP-DESK-DEMO'})-[:Okta_HelpDeskAdmin]->(n1 {objectid: 'OKTAUSER-USER0050-DEMO'})-[:Okta_MemberOf]->(n2 {objectid: 'OKTAGROUP-OPERATIONS-DEMO'})-[:Okta_MembershipSync]->(n3 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1203'})-[:AdminTo]->(n4 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1304'})-[:HostsNetworkShare]->(n5 {objectid: 'SHAREHOST-FS01-DEMO'})-[:HasNetworkShare]->(n6 {objectid: 'SHARE-FS01-IT-DEMO'})-[:Contains]->(n7 {objectid: 'FILE-FS01-IT-ADMINS.KDBX-DEMO'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "1b3d3e3a616c8219241f63c1361fa1fc",
+      "start": {
+        "platform": "AD",
+        "name": "WORKSTATION ADMINS@CONTOSO.LOCAL",
+        "objectid": "S-1-5-21-1004336348-1177238915-682003330-1209",
+        "kind": "Group"
+      },
+      "members": 40,
+      "percentage": 9.4,
+      "hops": 2,
+      "stitched": false,
+      "actions": 2,
+      "cost": 4,
+      "path_probability": 0.466961,
+      "reach_probability": 0.466961,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 4.38,
+      "rank_held": null,
+      "path": "WORKSTATION ADMINS@CONTOSO.LOCAL - AdminTo -> WS-ADMIN01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1209",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1301",
+          "target_name": "WS-ADMIN01.CONTOSO.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1301",
+          "kind": "HasSession",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1105",
+          "target_name": "ADM.JSMITH@CONTOSO.LOCAL",
+          "probability": 0.546153,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1209'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1301'})-[:HasSession]->(n2 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1105'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "dc21a6c7625aa28fae1ee8105de65ec2",
+      "start": {
+        "platform": "AD",
+        "name": "CONTRACTORS@CONTOSO.LOCAL",
+        "objectid": "S-1-5-21-1004336348-1177238915-682003330-1206",
+        "kind": "Group"
+      },
+      "members": 25,
+      "percentage": 5.9,
+      "hops": 4,
+      "stitched": false,
+      "actions": 3,
+      "cost": 5,
+      "path_probability": 0.399252,
+      "reach_probability": 0.399252,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 2.34,
+      "rank_held": null,
+      "path": "CONTRACTORS@CONTOSO.LOCAL - MemberOf -> DEVELOPERS@CONTOSO.LOCAL - GenericWrite -> SQL ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1206",
+          "kind": "MemberOf",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1205",
+          "target_name": "DEVELOPERS@CONTOSO.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1205",
+          "kind": "GenericWrite",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1204",
+          "target_name": "SQL ADMINS@CONTOSO.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1204",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1302",
+          "target_name": "SQL01.CONTOSO.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1302",
+          "kind": "HasSession",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1105",
+          "target_name": "ADM.JSMITH@CONTOSO.LOCAL",
+          "probability": 0.546153,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1206'})-[:MemberOf]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1205'})-[:GenericWrite]->(n2 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1204'})-[:AdminTo]->(n3 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1302'})-[:HasSession]->(n4 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1105'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "5f1d3640fed5904d7b0d3fc51e7f9f99",
+      "start": {
+        "platform": "GitHub",
+        "name": "CONTOSO/API/WRITE",
+        "objectid": "GHROLE-API-WRITE-DEMO",
+        "kind": "GH_RepoRole"
+      },
+      "members": 5,
+      "percentage": 1.2,
+      "hops": 3,
+      "stitched": false,
+      "actions": 2,
+      "cost": 2,
+      "path_probability": 0.728769,
+      "reach_probability": 0.728769,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 0.86,
+      "rank_held": null,
+      "path": "CONTOSO/API/WRITE - GH_HasBaseRole -> CONTOSO/API/SECURITY - GH_CanReadSecretScanningAlert -> CONTOSO/API ALERT 7 - GH_ValidToken -> OCTO-OWNER",
+      "edges": [
+        {
+          "source": "GHROLE-API-WRITE-DEMO",
+          "kind": "GH_HasBaseRole",
+          "target": "GHROLE-API-SECURITY-DEMO",
+          "target_name": "CONTOSO/API/SECURITY",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "GHROLE-API-SECURITY-DEMO",
+          "kind": "GH_CanReadSecretScanningAlert",
+          "target": "GHALERT-API-7-DEMO",
+          "target_name": "CONTOSO/API ALERT 7",
+          "probability": 0.9025,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "GHALERT-API-7-DEMO",
+          "kind": "GH_ValidToken",
+          "target": "GHUSER-OCTO-OWNER-DEMO",
+          "target_name": "OCTO-OWNER",
+          "probability": 0.8075,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'GHROLE-API-WRITE-DEMO'})-[:GH_HasBaseRole]->(n1 {objectid: 'GHROLE-API-SECURITY-DEMO'})-[:GH_CanReadSecretScanningAlert]->(n2 {objectid: 'GHALERT-API-7-DEMO'})-[:GH_ValidToken]->(n3 {objectid: 'GHUSER-OCTO-OWNER-DEMO'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "69bcc90cc8ce8d7da7f366806587c0e4",
+      "start": {
+        "platform": "Okta",
+        "name": "PLATFORM OPERATIONS@CONTOSO.OKTA.COM",
+        "objectid": "OKTAGROUP-OPERATIONS-DEMO",
+        "kind": "Okta_Group"
+      },
+      "members": 1,
+      "percentage": 0.2,
+      "hops": 5,
+      "stitched": false,
+      "actions": 1,
+      "cost": 1,
+      "path_probability": 0.855,
+      "reach_probability": 0.922709,
+      "visible_paths": 2,
+      "reach_exact": true,
+      "risk": 0.22,
+      "rank_held": null,
+      "path": "PLATFORM OPERATIONS@CONTOSO.OKTA.COM - Okta_MembershipSync -> SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> FS01.CONTOSO.LOCAL - HostsNetworkShare -> FS01.CONTOSO.LOCAL - HasNetworkShare -> \\\\FS01.CONTOSO.LOCAL\\IT - Contains -> \\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+      "edges": [
+        {
+          "source": "OKTAGROUP-OPERATIONS-DEMO",
+          "kind": "Okta_MembershipSync",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1203",
+          "target_name": "SERVER ADMINS@CONTOSO.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1203",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1304",
+          "target_name": "FS01.CONTOSO.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1304",
+          "kind": "HostsNetworkShare",
+          "target": "SHAREHOST-FS01-DEMO",
+          "target_name": "FS01.CONTOSO.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "SHAREHOST-FS01-DEMO",
+          "kind": "HasNetworkShare",
+          "target": "SHARE-FS01-IT-DEMO",
+          "target_name": "\\\\FS01.CONTOSO.LOCAL\\IT",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "SHARE-FS01-IT-DEMO",
+          "kind": "Contains",
+          "target": "FILE-FS01-IT-ADMINS.KDBX-DEMO",
+          "target_name": "\\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'OKTAGROUP-OPERATIONS-DEMO'})-[:Okta_MembershipSync]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1203'})-[:AdminTo]->(n2 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1304'})-[:HostsNetworkShare]->(n3 {objectid: 'SHAREHOST-FS01-DEMO'})-[:HasNetworkShare]->(n4 {objectid: 'SHARE-FS01-IT-DEMO'})-[:Contains]->(n5 {objectid: 'FILE-FS01-IT-ADMINS.KDBX-DEMO'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "54b454d51da2cb8bb9c4040b4b4fa488",
+      "start": {
+        "platform": "Azure",
+        "name": "AZURE PLATFORM TEAM@CONTOSO",
+        "objectid": "AZGROUP-PLATFORM-DEMO",
+        "kind": "AZGroup"
+      },
+      "members": 1,
+      "percentage": 0.2,
+      "hops": 1,
+      "stitched": false,
+      "actions": 1,
+      "cost": 1,
+      "path_probability": 0.665,
+      "reach_probability": 0.858496,
+      "visible_paths": 2,
+      "reach_exact": true,
+      "risk": 0.2,
+      "rank_held": null,
+      "path": "AZURE PLATFORM TEAM@CONTOSO - AZRoleEligible -> PRIVILEGED ROLE ADMINISTRATOR@CONTOSO",
+      "edges": [
+        {
+          "source": "AZGROUP-PLATFORM-DEMO",
+          "kind": "AZRoleEligible",
+          "target": "AZROLE-PRA-DEMO",
+          "target_name": "PRIVILEGED ROLE ADMINISTRATOR@CONTOSO",
+          "probability": 0.665,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'AZGROUP-PLATFORM-DEMO'})-[:AZRoleEligible]->(n1 {objectid: 'AZROLE-PRA-DEMO'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "218673a4fb6c7287dd8e5e58e872eb05",
+      "start": {
+        "platform": "Okta",
+        "name": "USER0120@CONTOSO.COM",
+        "objectid": "OKTAUSER-USER0120-DEMO",
+        "kind": "Okta_User"
+      },
+      "members": 1,
+      "percentage": 0.2,
+      "hops": 6,
+      "stitched": false,
+      "actions": 2,
+      "cost": 2,
+      "path_probability": 0.771637,
+      "reach_probability": 0.832745,
+      "visible_paths": 2,
+      "reach_exact": true,
+      "risk": 0.2,
+      "rank_held": null,
+      "path": "USER0120@CONTOSO.COM - Okta_AddMember -> PLATFORM OPERATIONS@CONTOSO.OKTA.COM - Okta_MembershipSync -> SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> FS01.CONTOSO.LOCAL - HostsNetworkShare -> FS01.CONTOSO.LOCAL - HasNetworkShare -> \\\\FS01.CONTOSO.LOCAL\\IT - Contains -> \\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+      "edges": [
+        {
+          "source": "OKTAUSER-USER0120-DEMO",
+          "kind": "Okta_AddMember",
+          "target": "OKTAGROUP-OPERATIONS-DEMO",
+          "target_name": "PLATFORM OPERATIONS@CONTOSO.OKTA.COM",
+          "probability": 0.9025,
+          "last_seen": null
+        },
+        {
+          "source": "OKTAGROUP-OPERATIONS-DEMO",
+          "kind": "Okta_MembershipSync",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1203",
+          "target_name": "SERVER ADMINS@CONTOSO.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1203",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1304",
+          "target_name": "FS01.CONTOSO.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1304",
+          "kind": "HostsNetworkShare",
+          "target": "SHAREHOST-FS01-DEMO",
+          "target_name": "FS01.CONTOSO.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "SHAREHOST-FS01-DEMO",
+          "kind": "HasNetworkShare",
+          "target": "SHARE-FS01-IT-DEMO",
+          "target_name": "\\\\FS01.CONTOSO.LOCAL\\IT",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "SHARE-FS01-IT-DEMO",
+          "kind": "Contains",
+          "target": "FILE-FS01-IT-ADMINS.KDBX-DEMO",
+          "target_name": "\\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'OKTAUSER-USER0120-DEMO'})-[:Okta_AddMember]->(n1 {objectid: 'OKTAGROUP-OPERATIONS-DEMO'})-[:Okta_MembershipSync]->(n2 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1203'})-[:AdminTo]->(n3 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1304'})-[:HostsNetworkShare]->(n4 {objectid: 'SHAREHOST-FS01-DEMO'})-[:HasNetworkShare]->(n5 {objectid: 'SHARE-FS01-IT-DEMO'})-[:Contains]->(n6 {objectid: 'FILE-FS01-IT-ADMINS.KDBX-DEMO'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "0fbf0de414951d0ca17ed9eeb658d2d9",
+      "start": {
+        "platform": "AD",
+        "name": "SQL ADMINS@CONTOSO.LOCAL",
+        "objectid": "S-1-5-21-1004336348-1177238915-682003330-1204",
+        "kind": "Group"
+      },
+      "members": 1,
+      "percentage": 0.2,
+      "hops": 2,
+      "stitched": false,
+      "actions": 2,
+      "cost": 4,
+      "path_probability": 0.466961,
+      "reach_probability": 0.466961,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 0.11,
+      "rank_held": null,
+      "path": "SQL ADMINS@CONTOSO.LOCAL - AdminTo -> SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1204",
+          "kind": "AdminTo",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1302",
+          "target_name": "SQL01.CONTOSO.LOCAL",
+          "probability": 0.855,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1302",
+          "kind": "HasSession",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1105",
+          "target_name": "ADM.JSMITH@CONTOSO.LOCAL",
+          "probability": 0.546153,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1204'})-[:AdminTo]->(n1 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1302'})-[:HasSession]->(n2 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1105'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "c71034c0fe150179e0ea05e8f19b3d90",
+      "start": {
+        "platform": "MSSQL",
+        "name": "LEGACY_APP@SQL01.CONTOSO.LOCAL:1433",
+        "objectid": "MSSQL-SQL01-LEGACY_APP-DEMO",
+        "kind": "MSSQL_Login"
+      },
+      "members": 1,
+      "percentage": 0.2,
+      "hops": 4,
+      "stitched": false,
+      "actions": 3,
+      "cost": 5,
+      "path_probability": 0.35489,
+      "reach_probability": 0.35489,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 0.08,
+      "rank_held": null,
+      "path": "LEGACY_APP@SQL01.CONTOSO.LOCAL:1433 - MSSQL_MemberOf -> SYSADMIN@SQL01.CONTOSO.LOCAL:1433 - MSSQL_ControlServer -> SQL01.CONTOSO.LOCAL:1433 - MSSQL_ExecuteOnHost -> SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL",
+      "edges": [
+        {
+          "source": "MSSQL-SQL01-LEGACY_APP-DEMO",
+          "kind": "MSSQL_MemberOf",
+          "target": "MSSQL-SQL01-SYSADMIN-DEMO",
+          "target_name": "SYSADMIN@SQL01.CONTOSO.LOCAL:1433",
+          "probability": 1.0,
+          "last_seen": null
+        },
+        {
+          "source": "MSSQL-SQL01-SYSADMIN-DEMO",
+          "kind": "MSSQL_ControlServer",
+          "target": "MSSQL-SQL01-DEMO",
+          "target_name": "SQL01.CONTOSO.LOCAL:1433",
+          "probability": 0.855,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "MSSQL-SQL01-DEMO",
+          "kind": "MSSQL_ExecuteOnHost",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1302",
+          "target_name": "SQL01.CONTOSO.LOCAL",
+          "probability": 0.76,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1302",
+          "kind": "HasSession",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1105",
+          "target_name": "ADM.JSMITH@CONTOSO.LOCAL",
+          "probability": 0.546153,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'MSSQL-SQL01-LEGACY_APP-DEMO'})-[:MSSQL_MemberOf]->(n1 {objectid: 'MSSQL-SQL01-SYSADMIN-DEMO'})-[:MSSQL_ControlServer]->(n2 {objectid: 'MSSQL-SQL01-DEMO'})-[:MSSQL_ExecuteOnHost]->(n3 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1302'})-[:HasSession]->(n4 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1105'}) RETURN p LIMIT 1"
+    },
+    {
+      "uid": "3c0a349041a1773eb9629fa6dd785dcc",
+      "start": {
+        "platform": "AD",
+        "name": "PAM OPERATORS@CONTOSO.LOCAL",
+        "objectid": "S-1-5-21-1004336348-1177238915-682003330-1210",
+        "kind": "Group"
+      },
+      "members": 0,
+      "percentage": 0.0,
+      "hops": 4,
+      "stitched": false,
+      "actions": 1,
+      "cost": 1,
+      "path_probability": 0.855,
+      "reach_probability": 0.855,
+      "visible_paths": 1,
+      "reach_exact": true,
+      "risk": 0.0,
+      "rank_held": null,
+      "path": "PAM OPERATORS@CONTOSO.LOCAL - CyberArk_SyncsToGroup -> PAM_OPERATORS - CyberArk_HasAccessTo -> T0_ADMINS - CyberArk_Contains -> ADM.JSMITH - CyberArk_SyncsToADUser -> ADM.JSMITH@CONTOSO.LOCAL",
+      "edges": [
+        {
+          "source": "S-1-5-21-1004336348-1177238915-682003330-1210",
+          "kind": "CyberArk_SyncsToGroup",
+          "target": "CAGROUP-PAM_OPERATORS-DEMO",
+          "target_name": "PAM_OPERATORS",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "CAGROUP-PAM_OPERATORS-DEMO",
+          "kind": "CyberArk_HasAccessTo",
+          "target": "CASAFE-T0_ADMINS-DEMO",
+          "target_name": "T0_ADMINS",
+          "probability": 0.855,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "CASAFE-T0_ADMINS-DEMO",
+          "kind": "CyberArk_Contains",
+          "target": "CAACCOUNT-1_2-DEMO",
+          "target_name": "ADM.JSMITH",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        },
+        {
+          "source": "CAACCOUNT-1_2-DEMO",
+          "kind": "CyberArk_SyncsToADUser",
+          "target": "S-1-5-21-1004336348-1177238915-682003330-1105",
+          "target_name": "ADM.JSMITH@CONTOSO.LOCAL",
+          "probability": 1.0,
+          "last_seen": "2026-11-05T22:00:00Z"
+        }
+      ],
+      "query": "MATCH p=(n0 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1210'})-[:CyberArk_SyncsToGroup]->(n1 {objectid: 'CAGROUP-PAM_OPERATORS-DEMO'})-[:CyberArk_HasAccessTo]->(n2 {objectid: 'CASAFE-T0_ADMINS-DEMO'})-[:CyberArk_Contains]->(n3 {objectid: 'CAACCOUNT-1_2-DEMO'})-[:CyberArk_SyncsToADUser]->(n4 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1105'}) RETURN p LIMIT 1"
+    }
+  ],
+  "history": {
+    "new_paths": 18,
+    "seen_before": 0,
+    "pct_seen_before": 0.0,
+    "resolved_paths": 0,
+    "resolved": [],
+    "rerouted_paths": 0,
+    "previous_run_at": null,
+    "previous_users_with_path": null,
+    "previous_exposure": null,
+    "comparable": true
+  }
+}

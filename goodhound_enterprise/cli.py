@@ -25,6 +25,7 @@ from .backends.base import QueryError
 from .checkpoint import Checkpoint
 from .config import HUNTER_MAX_HOPS, Settings, load_settings
 from .cypher import UnsafeQueryError
+from .platforms import EXTENSIONS
 from .source import CypherGraphSource
 
 DEFAULT_CHECKPOINT = Path("goodhound-enterprise.checkpoint.db")
@@ -71,9 +72,17 @@ def _add_connection(p: argparse.ArgumentParser, *, backends: bool = True) -> Non
         g.add_argument(
             "-b",
             "--backend",
-            choices=("hunter", "rest", "demo"),
+            choices=("hunter", "rest", "demo", "sharphound"),
             default="hunter",
-            help="hunter = Hunter MCP (default); rest = BHE API token; demo = built-in sample data",
+            help="hunter = Hunter MCP (default); rest = BHE API token; demo = built-in sample data; "
+            "sharphound = SharpHound output given with --data",
+        )
+        g.add_argument(
+            "--data",
+            action="append",
+            type=Path,
+            metavar="PATH",
+            help="SharpHound zip, folder or JSON file for --backend sharphound (repeatable)",
         )
     g.add_argument(
         "-u",
@@ -125,9 +134,9 @@ def build_parser() -> argparse.ArgumentParser:
     f = fleet.add_argument_group("Agent fleet")
     f.add_argument("--links", type=_count(0), default=5, help="Weakest links to investigate (one agent each)")
     f.add_argument("--paths", type=_count(0), default=3, help="Busiest paths to validate (one agent each)")
-    f.add_argument("--worker-model", default="claude-sonnet-5-5", help="Model for the analyst agents")
+    f.add_argument("--worker-model", default="claude-sonnet-5-6", help="Model for the analyst agents")
     f.add_argument("--worker-effort", default="medium", choices=("low", "medium", "high", "xhigh", "max"))
-    f.add_argument("--lead-model", default="claude-opus-5-5", help="Model that writes the remediation plan")
+    f.add_argument("--lead-model", default="claude-opus-5-6", help="Model that writes the remediation plan")
     f.add_argument("--lead-effort", default="high", choices=("low", "medium", "high", "xhigh", "max"))
     f.add_argument("--agents", type=_count(1), default=4, help="Agents running at the same time")
     f.add_argument("--max-turns", type=_count(1), default=16, help="Model turns per analyst agent")
@@ -212,7 +221,8 @@ def _add_run_args(run: argparse.ArgumentParser, *, default_formats: str) -> None
         "--include-users",
         action="store_true",
         default=None,
-        help="Also search from every enabled user (slow on large tenants)",
+        help="Also search from the rights AD and Entra ID users hold themselves, not through a group "
+        "(always done on Okta, GitHub, CyberArk and SQL Server)",
     )
     q.add_argument(
         "--risk-model",
@@ -285,19 +295,24 @@ def _add_run_args(run: argparse.ArgumentParser, *, default_formats: str) -> None
         "each scoring can take a few distinct-user counts)",
     )
     q.add_argument(
-        "--opengraph",
+        "--platform",
         action="append",
-        metavar="PREFIX[,PREFIX]",
-        help="Also traverse OpenGraph extension edges by kind prefix, e.g. --opengraph CyberArk,MSSQL "
-        "(traversable kinds come from the tenant's Hunter capability catalog)",
+        dest="platforms",
+        metavar="NAME[,NAME]",
+        help="Platforms to traverse besides Active Directory: "
+        + ", ".join(p.name for p in EXTENSIONS)
+        + ", or the relationship-kind prefix of another OpenGraph extension. Default: auto, every known platform "
+        "found in the tenant. --platform AD keeps to Active Directory",
     )
     q.add_argument(
-        "--azure",
-        action="store_true",
-        default=None,
-        help="Also traverse Azure / Entra ID: AZ* edges and the AD <-> Entra ID sync edges (hybrid paths; "
-        "start nodes stay AD, Tier Zero includes Azure's)",
+        "--start-from",
+        action="append",
+        metavar="NAME[,NAME]",
+        help="Platforms an attack can start on (default: every one with accounts; only AD with --domain-sid). "
+        "--start-from AD assumes the first foothold is an AD account",
     )
+    q.add_argument("--opengraph", action="append", help=argparse.SUPPRESS)  # older names of --platform
+    q.add_argument("--azure", action="store_true", help=argparse.SUPPRESS)
     q.add_argument(
         "--dual-control-probability",
         type=float,
@@ -335,8 +350,16 @@ async def open_executor(args: argparse.Namespace, settings: Settings | None = No
     if backend == "demo":
         from .backends.demo import DemoExecutor, build_demo_graph
 
-        # The demo tenant is AD only, unless Azure is traversed: then it is a hybrid tenant.
-        yield DemoExecutor(build_demo_graph(azure=settings is not None and settings.azure))
+        # The demo tenant holds data of every platform the run may traverse.
+        yield DemoExecutor(build_demo_graph(platforms=[p.name for p in (settings or Settings()).extensions]))
+        return
+    if backend == "sharphound":
+        from .backends.demo import DemoExecutor
+        from .backends.sharphound import load_sharphound
+
+        if not args.data:
+            raise SystemExit("--backend sharphound needs --data (a SharpHound zip, folder or JSON file)")
+        yield DemoExecutor(load_sharphound(args.data))
         return
     if not args.url:
         raise SystemExit("--url (or BHE_URL) is required for the hunter and rest backends")
@@ -376,7 +399,7 @@ def _open_checkpoint(args: argparse.Namespace, progress) -> Checkpoint | None:
         return None
     path = args.checkpoint
     if path is None:
-        if args.backend == "demo" and not args.resume:
+        if args.backend in ("demo", "sharphound") and not args.resume:
             return None  # the built-in data answers instantly: nothing worth keeping
         path = DEFAULT_CHECKPOINT
     checkpoint = Checkpoint(path, f"{args.backend}:{_tenant_name(args)}", resume=args.resume)
@@ -409,6 +432,8 @@ async def _analyse(args: argparse.Namespace, source: CypherGraphSource, results:
 def _tenant_name(args: argparse.Namespace) -> str:
     if getattr(args, "backend", None) == "demo":
         name = "demo (CONTOSO.LOCAL)"
+    elif getattr(args, "backend", None) == "sharphound":
+        name = "sharphound (" + ", ".join(sorted(Path(p).stem for p in args.data or [])) + ")"
     else:
         url = args.url if "://" in args.url else f"https://{args.url}"
         name = urlparse(url).hostname or args.url
@@ -417,7 +442,14 @@ def _tenant_name(args: argparse.Namespace) -> str:
     return f"{name} [target {target}]" if target else name
 
 
+def _names(values: list[str] | None) -> list[str] | None:
+    """Repeatable, comma-separated options as one list (None: not given)."""
+    return [p.strip() for v in values or [] for p in v.split(",") if p.strip()] or None
+
+
 def _settings(args: argparse.Namespace):
+    if args.rate_limit is None and args.backend in ("demo", "sharphound"):
+        args.rate_limit = 0.0  # the data is in this process: nobody to be gentle with
     return load_settings(
         args.config,
         max_hops=args.max_hops,
@@ -432,8 +464,8 @@ def _settings(args: argparse.Namespace):
         session_half_life_days=args.session_half_life_days,
         reuse_suffixes=args.reuse_suffixes,
         stitch=args.stitch,
-        opengraph=[p.strip() for v in args.opengraph for p in v.split(",") if p.strip()] if args.opengraph else None,
-        azure=args.azure,
+        platforms=_names([*(args.platforms or []), *(args.opengraph or []), *(["Azure"] if args.azure else [])]),
+        start_from=_names(args.start_from),
         dual_control_probability=args.dual_control_probability,
         all_shortest_paths=args.all_shortest_paths,
         reliable_search=args.reliable_search,

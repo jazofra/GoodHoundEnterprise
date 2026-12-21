@@ -11,8 +11,9 @@ target_label = "Tag_Tier_Zero"
 # Only start from groups/users in one domain (objectid prefix / domainsid).
 # domain_sid = "S-1-5-21-1004336348-1177238915-682003330"
 
-# Also look for paths individual users hold outside their group memberships.
-# This costs one query per enabled user, so it is slow on large tenants.
+# Also look for paths AD and Entra ID users hold themselves, outside their group
+# memberships: one query per 100 such rights, plus one per object they are over.
+# On Okta, GitHub, CyberArk and SQL Server this is always done.
 include_users = false
 
 # Risk model: "probability" (default) or "goodhound" (the original cost formula).
@@ -59,13 +60,15 @@ reuse_suffixes = false
 # the groups it reaches that have one. One extra query per start node without a path.
 stitch = true
 
-# Also traverse OpenGraph extension edges, by relationship-kind prefix. The traversable
-# kinds are read from the tenant's Hunter capability catalog at the start of the run.
-# opengraph = ["CyberArk", "MSSQL"]
+# Platforms to traverse besides Active Directory: Azure, Okta, GitHub, CyberArk, MSSQL,
+# ShareHound, or the relationship-kind prefix of another OpenGraph extension. "auto" is
+# every known platform found in the tenant; ["AD"] keeps to Active Directory. The kinds are
+# read from the tenant's Hunter capability catalog. See docs/PLATFORMS.md.
+platforms = ["auto"]
 
-# Also traverse Azure / Entra ID: AZ* edges and the AD <-> Entra ID sync edges
-# (SyncedToEntraUser, SyncedToADUser). Start nodes stay AD; Tier Zero includes Azure's.
-# azure = true
+# Platforms an attack can start on. Empty: every traversed one that has accounts (only AD
+# when domain_sid is set). ["AD"] assumes the first foothold is an AD account.
+start_from = []
 
 # Chance of getting a CyberArk dual-control password release approved without already
 # controlling an approver. Shared by every account in the same safe.

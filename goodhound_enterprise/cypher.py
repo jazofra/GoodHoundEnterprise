@@ -19,6 +19,7 @@ import re
 from collections.abc import Iterable, Sequence
 
 from .config import HUNTER_MAX_HOPS, HUNTER_MAX_LIMIT, HUNTER_MAX_LIST, Settings
+from .platforms import ACTIVE_DIRECTORY, Identity, platform_of_label
 
 
 class UnsafeQueryError(ValueError):
@@ -52,6 +53,28 @@ def _domain_clause(var: str, settings: Settings) -> str:
 # --------------------------------------------------------------------------
 
 
+def _identity_of(label: str) -> Identity | None:
+    owner = platform_of_label(label)
+    identity = owner.identity if owner else None
+    return identity if identity is not None and identity.label == label else None
+
+
+def _start_conditions(settings: Settings, label: str, var: str = "s") -> list[str]:
+    """What makes a node of this kind a start node: not a target, active, and in the chosen domain."""
+    where = [f"NOT {var}:{_label(settings.target_label)}"]
+    identity, owner = _identity_of(label), platform_of_label(label)
+    if identity is not None:
+        where += identity.conditions(var)
+    if owner is not None:
+        where += [c.where for c in owner.containers if c.label == label and c.where]
+    return where
+
+
+def _in_domain(settings: Settings, label: str) -> bool:
+    """The domain filter only means something for AD objects (and for labels this tool does not know)."""
+    return bool(settings.domain_sid) and platform_of_label(label) in (ACTIVE_DIRECTORY, None)
+
+
 def count_enabled_users(settings: Settings) -> str:
     tz = _label(settings.target_label)
     return (
@@ -62,16 +85,40 @@ def count_enabled_users(settings: Settings) -> str:
 
 def list_start_nodes(settings: Settings, start_label: str, after: str | None) -> str:
     """One keyset-paginated page of non-Tier Zero start nodes, ordered by objectid."""
-    tz = _label(settings.target_label)
-    label = _label(start_label)
-    where = [f"NOT s:{tz}"]
-    if start_label == "User":
-        where.append("s.enabled = true")
+    where = _start_conditions(settings, start_label)
     if after is not None:
         where.append(f"s.objectid > {literal(after)}")
-    if settings.domain_sid:
-        where.append(f"s.domainsid = {literal(settings.domain_sid)}")
-    return f"MATCH (s:{label}) WHERE {' AND '.join(where)} RETURN s ORDER BY s.objectid ASC LIMIT {settings.page_size}"
+    if _in_domain(settings, start_label):
+        where.append(f"s.domainsid = {literal(settings.domain_sid or '')}")
+    return (
+        f"MATCH (s:{_label(start_label)}) WHERE {' AND '.join(where)} "
+        f"RETURN s ORDER BY s.objectid ASC LIMIT {settings.page_size}"
+    )
+
+
+def has_nodes(labels: Sequence[str], target_label: str | None = None) -> str:
+    """One node of any of these kinds (that is also a target), to see whether a platform is in the tenant."""
+    if target_label:
+        kinds = " OR ".join(f"n:{_label(name)}" for name in labels)
+        return f"MATCH (n:{_label(target_label)}) WHERE ({kinds}) RETURN n LIMIT 1"
+    return f"MATCH (n:{_label(labels[0])}) RETURN n LIMIT 1"
+
+
+def direct_rights(settings: Settings, start_label: str, kinds: Iterable[str], after: str | None) -> str:
+    """One page of the relationships that identities of one kind hold themselves, ordered by holder.
+
+    A page can end in the middle of a holder's relationships: the caller drops that last holder and
+    starts the next page at it.
+    """
+    where = _start_conditions(settings, start_label)
+    if after is not None:
+        where.append(f"s.objectid > {literal(after)}")
+    if _in_domain(settings, start_label):
+        where.append(f"s.domainsid = {literal(settings.domain_sid or '')}")
+    return (
+        f"MATCH p=(s:{_label(start_label)})-[:{rel_types(kinds)}]->(m) WHERE {' AND '.join(where)} "
+        f"RETURN p ORDER BY s.objectid ASC LIMIT {HUNTER_MAX_LIMIT}"
+    )
 
 
 def list_nodes(label: str, after: str | None) -> str:
@@ -128,34 +175,33 @@ def all_shortest_paths_from(
 
 
 def paths_to_groups(
-    settings: Settings, start_label: str, objectid: str, max_hops: int | None = None, *, all_paths: bool = True
+    settings: Settings,
+    start_label: str,
+    objectid: str,
+    max_hops: int | None = None,
+    *,
+    all_paths: bool = True,
+    waypoint: str = "Group",
 ) -> str:
     """Shortest paths from one node to the non-Tier Zero groups it reaches within the hop limit.
 
     Used for stitching: a node with no path to Tier Zero inside the limit may still reach a
-    group that has one (see ``analysis``).
+    group that has one (see ``analysis``). ``waypoint``: the kind of group (``Okta_Group``, ...).
     """
     fn = "allShortestPaths" if all_paths else "shortestPath"
     return (
         f"MATCH p={fn}((s:{_label(start_label)} {{objectid: {literal(objectid)}}})"
-        f"-[:{rel_types(settings.traversable_edges)}*1..{max_hops or settings.max_hops}]->(w:Group)) "
+        f"-[:{rel_types(settings.traversable_edges)}*1..{max_hops or settings.max_hops}]->(w:{_label(waypoint)})) "
         f"WHERE NOT w:{_label(settings.target_label)} AND s <> w "
         f"RETURN p LIMIT {settings.paths_per_start}"
     )
 
 
-def first_hops(settings: Settings, user_objectid: str) -> str:
-    """A user's outbound attack edges other than group membership."""
-    rels = rel_types(e for e in settings.traversable_edges if e != "MemberOf")
-    return f"MATCH p=(s:User {{objectid: {literal(user_objectid)}}})-[:{rels}]->(m) RETURN p LIMIT {HUNTER_MAX_LIMIT}"
-
-
-def member_count(settings: Settings, group_objectid: str) -> str:
-    tz = _label(settings.target_label)
+def first_hops(settings: Settings, objectid: str, start_label: str, kinds: Iterable[str]) -> str:
+    """The relationships of these kinds that one identity holds itself."""
     return (
-        f"MATCH (u:User)-[:MemberOf*1..{settings.max_hops}]->(g:Group {{objectid: {literal(group_objectid)}}}) "
-        f"WHERE u.enabled = true AND NOT u:{tz}{_domain_clause('u', settings)} "
-        "RETURN count(DISTINCT u) AS members LIMIT 1"
+        f"MATCH p=(s:{_label(start_label)} {{objectid: {literal(objectid)}}})-[:{rel_types(kinds)}]->(m) "
+        f"RETURN p LIMIT {HUNTER_MAX_LIMIT}"
     )
 
 
@@ -174,6 +220,65 @@ def unique_members(settings: Settings, group_objectids: Sequence[str]) -> str:
         f"AND NOT u:{tz}{_domain_clause('u', settings)} "
         "RETURN count(DISTINCT u) AS users LIMIT 1"
     )
+
+
+def count_links(source: Identity, kinds: Iterable[str], target: Identity) -> str:
+    """How many accounts are linked to another account of the same person, over these relationships."""
+    return (
+        f"MATCH (a:{_label(source.label)})-[:{rel_types(kinds)}]->(b:{_label(target.label)}) "
+        "RETURN count(DISTINCT b) AS linked LIMIT 1"
+    )
+
+
+def linked_from(source: Identity, kinds: Iterable[str], var: str = "r") -> str:
+    """Condition: ``var`` is linked from an active account of ``source`` (fixed length: no recursion)."""
+    inline = f" {source.inline}" if source.inline else ""
+    return f"(({var})<-[:{rel_types(kinds)}]-(:{_label(source.label)}{inline}))"
+
+
+def linked_to(target: Identity, kinds: Iterable[str], var: str = "r") -> str:
+    return f"(({var})-[:{rel_types(kinds)}]->(:{_label(target.label)}))"
+
+
+def accounts_of_target_people(
+    settings: Settings, source: Identity, kinds: Iterable[str], account: Identity, after: str | None
+) -> str:
+    """One page of accounts outside Tier Zero whose owner has an active Tier Zero account in ``source``."""
+    tz = _label(settings.target_label)
+    where = [f"h:{tz}", *source.conditions("h"), f"NOT r:{tz}", *account.conditions("r")]
+    if after is not None:
+        where.append(f"r.objectid > {literal(after)}")
+    return (
+        f"MATCH (h:{_label(source.label)})-[:{rel_types(kinds)}]->(r:{_label(account.label)}) "
+        f"WHERE {' AND '.join(where)} RETURN DISTINCT r ORDER BY r.objectid ASC LIMIT {HUNTER_MAX_LIMIT}"
+    )
+
+
+def people(
+    settings: Settings,
+    account: Identity,
+    conditions: Sequence[str],
+    *,
+    via: Iterable[str] = (),
+    min_hops: int = 1,
+    label: str = "",
+    objectids: Sequence[str] = (),
+) -> str:
+    """How many people counted at ``account`` there are, or get to one of the given nodes.
+
+    ``via``: account links and memberships to follow. ``conditions`` keep one account per person.
+    ``label`` narrows the nodes they get to, ``objectids`` names them (at zero hops: the account itself).
+    """
+    where = [f"NOT r:{_label(settings.target_label)}", *account.conditions("r"), *conditions]
+    if _in_domain(settings, account.label):
+        where.append(f"r.domainsid = {literal(settings.domain_sid or '')}")
+    pattern = f"(r:{_label(account.label)})"
+    if label or objectids:
+        end = f"g:{_label(label)}" if label else "g"
+        pattern += f"-[:{rel_types(via)}*{min_hops}..{settings.max_hops}]->({end})"
+    if objectids:
+        where.append(in_lists("g.objectid", objectids))
+    return f"MATCH {pattern} WHERE {' AND '.join(where)} RETURN count(DISTINCT r) AS people LIMIT 1"
 
 
 def node_by_objectid(objectid: str) -> str:

@@ -2,22 +2,26 @@
 
 Pipeline:
 
-1. Count enabled, non-Tier Zero users (the population at risk).
-2. Page through every non-Tier Zero group and fetch the shortest paths from
-   each one to Tier Zero (one bounded query per group). When those use an
+1. Find which platforms the tenant holds (AD, Entra ID, Okta, GitHub, CyberArk,
+   SQL Server...) and count the people on the ones an attack may start on, each
+   once however many accounts they have (see ``people``).
+2. Page through every non-Tier Zero group, team and role there and fetch the
+   shortest paths from each one to Tier Zero (one bounded query each). When those use an
    unreliable relationship (RDP, session theft...), a second query adds the
    shortest paths over reliable relationships only, which are often longer but
    more likely. Together they form that group's *attack graph*: every visible
    path, each relationship with a success probability.
-3. Optionally find paths users hold in their own right (first hop is not
-   ``MemberOf``): each user's first hops joined to the neighbour's attack graph.
-4. Count the enabled non-Tier Zero members (nested) of every start group.
+3. Find paths accounts hold in their own right (first hop is not a membership):
+   each account's first hops joined to the neighbour's attack graph. Always done
+   where rights are commonly given to accounts directly, opt-in for AD users.
+4. Count the people (nested members included) behind every start node.
 5. Per start node: the most likely path (shown), the reach probability over
-   all visible paths, and risk = reach x share of users ("busiest paths").
-6. Exposure for the whole tenant, counting each user once at their best group,
-   whose routes are combined with the ones everyone has (Domain Users').
+   all visible paths, and risk = reach x share of people ("busiest paths").
+6. Exposure for the whole tenant, counting everyone once at their best start
+   node, whose routes are combined with the ones everyone on that platform has
+   (Domain Users', Okta's Everyone).
 7. Weakest links: the single relationships, anywhere in the attack graphs,
-   whose removal lowers that exposure the most, computed with distinct users.
+   whose removal lowers that exposure the most, computed with distinct people.
    Then a remediation plan: the best fix, the best fix once that one is done,
    and so on (fixes on one route overlap, so they do not add up).
 8. Calibration sensitivity: how often each busiest path and weakest link keeps
@@ -50,11 +54,13 @@ from typing import Any
 
 from . import cypher
 from .backends.base import QueryError, RetryableQueryError
-from .config import DUAL_CONTROL_GATED_EDGES, REMEDIATION_HINTS, Settings
-from .graph import AttackPath, Graph, Hop, Node
-from .risk import AttackGraph, Combined, CountUsers, EdgeKey, GEdge, Reach, RiskContext, distinct_exposure
+from .config import REMEDIATION_HINTS, Settings
+from .graph import AttackPath, Edge, Graph, Hop, Node
+from .people import People
+from .platforms import DUAL_CONTROL_GATED_EDGES, LINK_KINDS, PLATFORMS, Platform, platform_of_label
+from .risk import AttackGraph, Combined, CountPeople, EdgeKey, GEdge, Reach, RiskContext, distinct_exposure
 from .sensitivity import rank_stability, universal_groups
-from .source import CypherGraphSource
+from .source import CypherGraphSource, ListingRejected
 
 log = logging.getLogger(__name__)
 
@@ -80,8 +86,8 @@ def _check_skipped(skipped: list[str], scanned: int) -> None:
 @dataclass
 class PathResult:
     path: AttackPath  # the most likely path (GoodHound model: fewest hops, then cheapest)
-    start_label: str
-    members: int
+    start_label: str  # node kind of the start: Group, Okta_Group, GH_Team, User...
+    members: int  # people behind it (1 for an account)
     percentage: float
     risk: float
     reach: float = 1.0  # probability that at least one visible path works
@@ -94,6 +100,17 @@ class PathResult:
     #: groups' (every user is also in Domain Users). None: no universal group, or the GoodHound model.
     exposed: Combined | None = field(default=None, repr=False, compare=False)
     exposed_reach: float | None = None
+
+    @property
+    def is_account(self) -> bool:
+        """The start node is one account, not a group, team or role."""
+        owner = platform_of_label(self.start_label)
+        return owner is not None and owner.identity is not None and owner.identity.label == self.start_label
+
+    @property
+    def platform(self) -> str:
+        owner = platform_of_label(self.start_label)
+        return owner.name if owner is not None else ""
 
     @property
     def exposure_reach(self) -> float:
@@ -125,7 +142,7 @@ class WeakLink:
     hop: Hop
     paths: int  # start nodes whose members depend on it (their own routes or the universal groups')
     percentage: float  # ... as a share of all start nodes with a path
-    users_exposed: int  # distinct users in those start nodes
+    users_exposed: int  # distinct people in those start nodes
     risk_reduction: float | None = None  # exposure points removed by deleting it (probability model)
     estimate: bool = False
     rank_held: float | None = None  # % of calibration trials that keep it at this rank or better
@@ -178,10 +195,17 @@ class AnalysisResult:
     skipped_start_nodes: list[str] = field(default_factory=list)
     # Start nodes analysed with shortestPath because allShortestPaths timed out: reach may be low.
     single_path_fallbacks: list[str] = field(default_factory=list)
-    # OpenGraph extension prefix -> relationship kinds traversed in this run.
-    opengraph: dict[str, list[str]] = field(default_factory=dict)
-    # Azure / Entra ID relationship kinds traversed in this run (--azure).
-    azure_kinds: list[str] = field(default_factory=list)
+    # Platform (besides AD) -> relationship kinds traversed in this run.
+    platforms: dict[str, list[str]] = field(default_factory=dict)
+    # Start platform -> people with an active non-Tier Zero account there. People with several accounts
+    # are in several of these, but once in ``total_enabled_users``.
+    starts: dict[str, int] = field(default_factory=dict)
+    # Platform -> accounts outside Tier Zero that belong to someone whose main account is Tier Zero.
+    admin_accounts: dict[str, int] = field(default_factory=dict)
+    # The backend could not link accounts to people: people with several accounts count several times.
+    accounts_only: bool = False
+    # Start node kinds the backend refused to list.
+    unlisted_starts: list[str] = field(default_factory=list)
     dual_control_platforms: int = 0
     #: The (platformId, instance) keys behind that count, for code that rebuilds attack graphs.
     dual_control_keys: frozenset[tuple[str, str]] = field(default_factory=frozenset, repr=False)
@@ -206,6 +230,8 @@ class AnalysisResult:
     sensitivity_spread: float = 0.0
     # Remediation plan: the best combination of fixes, one at a time (probability model only).
     plan: list[PlanStep] = field(default_factory=list)
+    #: Counts the people behind start nodes the way this run did, for follow-up questions.
+    people: People | None = field(default=None, repr=False, compare=False)
     # Target-object mode: the target and how many enabled users already hold it as members.
     target: Node | None = None
     target_members: int | None = None
@@ -213,6 +239,11 @@ class AnalysisResult:
     @property
     def total_paths(self) -> int:
         return len(self.all_paths)
+
+    @property
+    def population(self) -> str:
+        """What the run counts: AD users, or people with an account on any start platform."""
+        return "users" if set(self.starts) <= {"AD"} else "people"
 
     @property
     def percentage_with_path(self) -> float:
@@ -240,11 +271,13 @@ SORT_KEYS: dict[str, Callable[[PathResult], tuple]] = {
 
 
 def _in_scope(node: Node, label: str, settings: Settings) -> bool:
-    if node.kind != label or node.tier_zero or not node.objectid:
+    if not node.is_a(label) or node.tier_zero or not node.objectid:
         return False
-    if settings.domain_sid and node.properties.get("domainsid") not in (None, settings.domain_sid):
-        return False
-    return not (label == "User" and node.properties.get("enabled") is False)
+    owner = platform_of_label(label)
+    if owner is not None and owner.name == "AD" and settings.domain_sid:
+        if node.properties.get("domainsid") not in (None, settings.domain_sid):
+            return False
+    return True
 
 
 @dataclass
@@ -254,7 +287,7 @@ class _Prefix:
     start: Node
     nodes: dict[str, Node]
     edges: list[GEdge]
-    groups: frozenset[str]  # non-Tier Zero groups reached: possible waypoints
+    groups: frozenset[str]  # non-Tier Zero groups, teams and roles reached: possible waypoints
     at_limit: bool  # something is exactly ``hops`` away, so the search was cut off there
 
 
@@ -266,10 +299,14 @@ class _Deep:
     hop_limited: list[str] = field(default_factory=list)
 
 
+def _is_container(node: Node) -> bool:
+    return any(node.is_a(c.label) for p in PLATFORMS for c in p.containers)
+
+
 def _prefix(ctx: RiskContext, graph: Graph, start: Node, hops: int) -> _Prefix | None:
     nodes, edges = ctx.edges(graph)
     groups = frozenset(
-        oid for oid, n in nodes.items() if n.kind == "Group" and not n.tier_zero and oid != start.objectid
+        oid for oid, n in nodes.items() if _is_container(n) and not n.tier_zero and oid != start.objectid
     )
     if not groups:
         return None
@@ -300,32 +337,50 @@ def _stitch(prefix: _Prefix, known: Mapping[str, AttackGraph]) -> AttackGraph | 
 async def _fetch_prefix(
     source: CypherGraphSource, ctx: RiskContext, node: Node, label: str, hops: int
 ) -> _Prefix | None:
-    graph = await source.paths_to_groups(node, label, hops)
-    return None if graph is None else _prefix(ctx, graph, node, hops)
+    """The groups a node reaches: AD's, and those of its own platform."""
+    owner = next((p for p in PLATFORMS if any(node.is_a(name) for name in p.labels)), None)
+    waypoints = dict.fromkeys(["Group", *(c.label for c in (owner.containers if owner else ())[:1])])
+    graphs = [await source.paths_to_groups(node, label, hops, waypoint) for waypoint in waypoints]
+    merged = next((g for g in graphs if g is not None), None)
+    if merged is None:
+        return None
+    for graph in graphs:
+        if graph is not None and graph is not merged:
+            merged.merge(graph)
+    return _prefix(ctx, merged, node, hops)
 
 
 async def _discover_groups(
-    source: CypherGraphSource, ctx: RiskContext, progress: ProgressFn, skipped: list[str], deep: _Deep
-) -> dict[str, AttackGraph]:
-    """Attack graph to Tier Zero for every non-Tier Zero group that has one.
+    source: CypherGraphSource,
+    ctx: RiskContext,
+    labels: list[str],
+    progress: ProgressFn,
+    skipped: list[str],
+    deep: _Deep,
+) -> tuple[dict[str, tuple[AttackGraph, str]], list[str]]:
+    """Attack graph to Tier Zero (and node kind) for every non-Tier Zero group, team or role that has
+    one, and the kinds the backend refused to list.
 
-    Groups whose path query still fails after retries are appended to ``skipped``
+    Start nodes whose path query still fails after retries are appended to ``skipped``
     instead of aborting the run.
     """
     settings = source.settings
     found: dict[str, AttackGraph] = {}
+    label_of: dict[str, str] = {}
+    unlisted: list[str] = []
     no_path: set[str] = set()
     pending: dict[str, _Prefix] = {}  # groups without a path, and what they reach (stitching)
     sem = asyncio.Semaphore(settings.concurrency)
     scanned = 0
 
-    async def resolve(node: Node) -> None:
+    async def resolve(node: Node, label: str) -> None:
         async with sem:
+            label_of.setdefault(node.objectid, label)
             # Checked after acquiring the slot so suffixes found meanwhile are reused.
             if node.objectid in found or node.objectid in no_path:
                 return
             try:
-                graph = await source.shortest_paths(node, "Group")
+                graph = await source.shortest_paths(node, label)
             except QueryError as exc:
                 if not isinstance(exc, RetryableQueryError):
                     raise  # a rejected query is a bug or a policy change, not a slow group
@@ -341,7 +396,7 @@ async def _discover_groups(
             no_path.add(node.objectid)
             if settings.stitch:
                 try:
-                    prefix = await _fetch_prefix(source, ctx, node, "Group", settings.max_hops)
+                    prefix = await _fetch_prefix(source, ctx, node, label, settings.max_hops)
                 except Exception as exc:  # the path query worked; only the longer paths are unknown
                     skipped.append(node.objectid)
                     log.warning("Skipping %s: its stitching query failed (%s)", node.name or node.objectid, exc)
@@ -354,16 +409,26 @@ async def _discover_groups(
             # An intermediate group's part of this graph is a subset of its own: fewer queries,
             # but its reach may be underestimated. Off by default.
             for hop in attack_graph.best_path(ctx.objective).hops[1:]:
-                if _in_scope(hop.source, "Group", settings) and hop.source.objectid not in found:
+                scoped = next((name for name in labels if _in_scope(hop.source, name, settings)), None)
+                if scoped is not None and hop.source.objectid not in found:
                     sub = attack_graph.sub(hop.source.objectid)
                     if sub is not None:
                         found[hop.source.objectid] = sub
+                        label_of[hop.source.objectid] = scoped
 
-    async for page in source.iter_start_pages("Group"):
-        await asyncio.gather(*(resolve(n) for n in page))
-        scanned += len(page)
-        _check_skipped(skipped, scanned)
-        progress(f"Groups scanned: {scanned}, with a path to {settings.target_description}: {len(found)}")
+    for label in labels:
+        noun = "Groups" if label == "Group" else label
+        try:
+            async for page in source.iter_start_pages(label):
+                await asyncio.gather(*(resolve(n, label) for n in page))
+                scanned += len(page)
+                _check_skipped(skipped, scanned)
+                progress(f"{noun} scanned: {scanned}, with a path to {settings.target_description}: {len(found)}")
+        except ListingRejected as exc:
+            if label == "Group":
+                raise
+            unlisted.append(label)
+            log.warning("The backend refused to list %s nodes (%s): no path starts there", label, str(exc)[:200])
 
     # Stitching: a group joined in one round is a waypoint in the next, until nothing changes.
     # Each round only uses the groups known when it starts, so the result does not depend on order.
@@ -378,31 +443,35 @@ async def _discover_groups(
     deep.hop_limited.extend(oid for oid, prefix in pending.items() if prefix.at_limit)
     if deep.stitched:
         progress(f"Groups with a path only beyond {settings.max_hops} hops (stitched): {len(deep.stitched)}")
-    return found
+    return {oid: (graph, label_of[oid]) for oid, graph in found.items()}, unlisted
 
 
-async def _discover_users(
+async def _discover_accounts(
     source: CypherGraphSource,
     ctx: RiskContext,
+    platforms: list[Platform],
+    starts: list[Platform],
     known: dict[str, AttackGraph],
     progress: ProgressFn,
     skipped: list[str],
     deep: _Deep,
 ) -> dict[str, AttackGraph]:
-    """Attack graphs for paths users hold *in their own right* (first hop is not MemberOf).
+    """Attack graphs for paths accounts on ``platforms`` hold *in their own right* (first hop is not a
+    membership of a group that is searched anyway).
 
     GoodHound dropped MemberOf from user searches entirely, which hid paths such as
-    user -ForceChangePassword-> svc -MemberOf-> admins. Here each user's first
+    user -ForceChangePassword-> svc -MemberOf-> admins. Here each account's first
     non-membership hops are joined to the neighbour's attack graph, which is memoised
-    (many users share neighbours).
+    (many accounts share neighbours). A link to another account of the same person on one of the
+    start platforms (``starts``) is left out: the person is counted at that account's own paths too.
     """
     settings = source.settings
-    sem = asyncio.Semaphore(settings.concurrency)
     tails: dict[str, asyncio.Future[AttackGraph | None]] = {}
     found: dict[str, AttackGraph] = {}
     skipped_users: list[str] = []
     cut_off: set[str] = set()  # neighbours without a path whose search ran into the hop limit
     scanned = 0
+    account_labels = [p.identity.label for p in starts if p.identity is not None]
 
     async def fetch_tail(node: Node) -> AttackGraph | None:
         if node.objectid in known:
@@ -423,10 +492,13 @@ async def _discover_users(
             tails[node.objectid] = asyncio.ensure_future(fetch_tail(node))
         return tails[node.objectid]
 
-    async def resolve(user: Node) -> None:
+    async def resolve(user: Node, first: list[tuple[Edge, Node]] | Exception) -> None:
         # Like groups: a user whose queries keep failing is skipped, not fatal for the run.
+        if isinstance(first, Exception):
+            skip(user, first)
+            return
         try:
-            await explore(user)
+            await explore(user, first)
         except QueryError as exc:
             if not isinstance(exc, RetryableQueryError):
                 raise  # a rejected query is a bug or a policy change, not a slow user
@@ -439,14 +511,14 @@ async def _discover_users(
         skipped.append(user.objectid)
         log.warning("Skipping %s: its path query failed (%s)", user.name or user.objectid, str(exc)[:200])
 
-    async def explore(user: Node) -> None:
-        async with sem:
-            first = await source.first_hops(user)
+    async def explore(user: Node, first: list[tuple[Edge, Node]]) -> None:
         nodes: dict[str, Node] = {user.objectid: user}
         edges: list[GEdge] = []
         limited = False
         for edge, neighbour in first:
             if not neighbour.objectid or not neighbour.kind:
+                continue
+            if edge.kind in LINK_KINDS and not neighbour.tier_zero and any(map(neighbour.is_a, account_labels)):
                 continue
             nodes[neighbour.objectid] = neighbour
             edges.append(dataclasses.replace(ctx.gedge(user.objectid, edge, neighbour), last_seen=None))
@@ -467,11 +539,19 @@ async def _discover_users(
         elif limited:
             deep.hop_limited.append(user.objectid)
 
-    async for page in source.iter_start_pages("User"):
-        await asyncio.gather(*(resolve(n) for n in page))
-        scanned += len(page)
-        _check_skipped(skipped_users, scanned)
-        progress(f"Users scanned: {scanned}, with a direct path to {settings.target_description}: {len(found)}")
+    for platform in platforms:
+        assert platform.identity is not None
+        # Memberships are searched from the groups. Without groups to start from, they count as rights.
+        memberships = platform.membership if platform.containers else ()
+        kinds = [k for k in settings.traversable_edges if k not in memberships]
+        async for page in source.iter_direct_rights(platform.identity.label, kinds):
+            await asyncio.gather(*(resolve(n, first) for n, first in page))
+            scanned += len(page)
+            _check_skipped(skipped_users, scanned)
+            progress(
+                f"{platform.title} accounts with rights of their own: {scanned}, with a path to "
+                f"{settings.target_description}: {len(found)}"
+            )
     return found
 
 
@@ -505,7 +585,7 @@ async def probability_weakest_links(
     settings: Settings,
     total_users: int,
     exposure: float | None,
-    count_users: CountUsers,
+    count_people: CountPeople,
     max_exact_links: int = MAX_EXACT_LINKS,
 ) -> list[WeakLink]:
     """Rank single relationships by how much tenant exposure disappears when they are removed.
@@ -517,7 +597,9 @@ async def probability_weakest_links(
     users who keep another path through a different group. A cheap upper bound decides which
     candidates need scoring.
     """
-    links, truncated = await _rank_links(rows, limit, settings, total_users, exposure, count_users, (), max_exact_links)
+    links, truncated = await _rank_links(
+        rows, limit, settings, total_users, exposure, count_people, (), max_exact_links
+    )
     if truncated:
         log.warning("Weakest links: stopped after %d exact evaluations; ranking may be approximate", max_exact_links)
         for w in links:
@@ -531,7 +613,7 @@ async def _rank_links(
     settings: Settings,
     total_users: int,
     exposure: float | None,
-    count_users: CountUsers,
+    count_people: CountPeople,
     removed: tuple[EdgeKey, ...] = (),
     max_exact_links: int = MAX_EXACT_LINKS,
 ) -> tuple[list[WeakLink], bool]:
@@ -566,8 +648,7 @@ async def _rank_links(
         spread = min(total_users or sum(m for m, _ in losses), sum(m for m, _ in losses))
         rough[key] = min(sum(m * d for m, d in losses), spread * max(d for _, d in losses))
     ordered = sorted(rough, key=lambda k: (-rough[k], k))
-    groups = {idx: row for idx, row in enumerate(rows) if row.start_label == "Group"}
-    users = {idx: row for idx, row in enumerate(rows) if row.start_label == "User"}
+    starts = [row.path.start.objectid for row in rows]
     scored: list[WeakLink] = []
     truncated = False
     for n_done, key in enumerate(ordered):
@@ -583,21 +664,18 @@ async def _rank_links(
         estimate = False
         if exposure is not None:
             after, est = await distinct_exposure(
-                {rows[i].path.start.objectid: affected.get(i, reach[i]) for i in groups},
-                {rows[i].path.start.objectid: affected.get(i, reach[i]) for i in users},
+                {oid: affected.get(i, reach[i]) for i, oid in enumerate(starts)},
                 total_users,
-                count_users,
+                count_people,
                 settings.exposure_levels,
             )
             if after is not None:
                 reduction, estimate = max(0.0, exposure - after), est
         if reduction is None:  # fall back to the upper bound
             reduction, estimate = bound, True
-        affected_groups = frozenset(rows[i].path.start.objectid for i in affected if i in groups)
-        distinct = await count_users(affected_groups) if affected_groups else 0
+        distinct = await count_people(frozenset(starts[i] for i in affected))
         if distinct is None:
-            distinct, estimate = sum(rows[i].members for i in affected if i in groups), True
-        distinct += sum(1 for i in affected if i in users)
+            distinct, estimate = sum(rows[i].members for i in affected), True
         scored.append(
             WeakLink(
                 sample[key],
@@ -605,7 +683,7 @@ async def _rank_links(
                 round(len(affected) / (len(rows) or 1) * 100, 1),
                 min(distinct, total_users) if total_users else distinct,
                 round(reduction, 2),
-                estimate or bool(users),
+                estimate,
             )
         )
     scored.sort(key=lambda w: (-(w.risk_reduction or 0.0), -w.paths, w.text))
@@ -618,7 +696,7 @@ async def remediation_plan(
     settings: Settings,
     total_users: int,
     exposure: float | None,
-    count_users: CountUsers,
+    count_people: CountPeople,
     first: WeakLink | None = None,
     first_complete: bool = True,
 ) -> list[PlanStep]:
@@ -642,7 +720,7 @@ async def remediation_plan(
             best, complete = dataclasses.replace(first, rank_held=None), first_complete
         else:
             ranked, truncated = await _rank_links(
-                rows, 1, settings, total_users, current, count_users, tuple(removed), settings.plan_candidates
+                rows, 1, settings, total_users, current, count_people, tuple(removed), settings.plan_candidates
             )
             if not ranked:
                 break
@@ -650,7 +728,7 @@ async def remediation_plan(
         if (best.risk_reduction or 0.0) < 0.01:
             break
         removed.append((best.hop.source.objectid, best.hop.kind, best.hop.target.objectid))
-        after, estimate = await _exposure_without(rows, settings, total_users, count_users, tuple(removed))
+        after, estimate = await _exposure_without(rows, settings, total_users, count_people, tuple(removed))
         if after is None:
             break
         best.estimate = best.estimate or estimate
@@ -660,14 +738,16 @@ async def remediation_plan(
 
 
 async def _exposure_without(
-    rows: list[PathResult], settings: Settings, total_users: int, count_users: CountUsers, removed: tuple[EdgeKey, ...]
+    rows: list[PathResult],
+    settings: Settings,
+    total_users: int,
+    count_people: CountPeople,
+    removed: tuple[EdgeKey, ...],
 ) -> tuple[float | None, bool]:
-    reach = {id(r): r.exposure_reach_without(settings, removed) for r in rows}
     return await distinct_exposure(
-        {r.path.start.objectid: reach[id(r)] for r in rows if r.start_label == "Group"},
-        {r.path.start.objectid: reach[id(r)] for r in rows if r.start_label == "User"},
+        {r.path.start.objectid: r.exposure_reach_without(settings, removed) for r in rows},
         total_users,
-        count_users,
+        count_people,
         settings.exposure_levels,
     )
 
@@ -688,18 +768,22 @@ async def analyse(
     settings = source.settings
     progress = progress or (lambda msg: log.info(msg))
     started = now or datetime.now(UTC)
-    opengraph: dict[str, list[str]] = {}
     dual_control: frozenset[tuple[str, str]] = frozenset()
-    if settings.opengraph:
-        progress(f"Resolving OpenGraph relationship kinds for {', '.join(settings.opengraph)}")
-        opengraph = await source.enable_opengraph()
-        if any(k in DUAL_CONTROL_GATED_EDGES for kinds in opengraph.values() for k in kinds):
+    extensions: dict[str, list[str]] = {}
+    if settings.extensions:
+        progress("Looking for the platforms in the tenant")
+        extensions = await source.enable_platforms()
+        progress(f"Platforms: {', '.join(['AD', *extensions])}")
+        if any(k in DUAL_CONTROL_GATED_EDGES for kinds in extensions.values() for k in kinds):
             dual_control = frozenset(await source.dual_control_platforms())
             progress(f"CyberArk platforms requiring dual control: {len(dual_control)}")
-    azure_kinds: list[str] = []
-    if settings.azure:
-        progress("Resolving Azure / Entra ID relationship kinds")
-        azure_kinds = await source.enable_azure()
+    starts = [
+        p
+        for p in PLATFORMS
+        if p.identity is not None and settings.may_start_on(p.name) and (p.name == "AD" or p.name in extensions)
+    ]
+    if not starts:
+        raise QueryError(f"Attacks may only start on {', '.join(settings.start_from)}, which this tenant does not have")
     ctx = RiskContext(settings, started, dual_control)
 
     target: Node | None = None
@@ -711,34 +795,51 @@ async def analyse(
         if found_target is None:
             raise QueryError(f"Target object {settings.target_objectid} was not found")
         target = found_target
-        if target.kind == "Group":
-            target_members = await source.member_count(target)
         progress(f"Target: {target.display} ({target.kind})")
 
-    progress("Counting enabled non-Tier Zero users")
-    total_users, domains = await asyncio.gather(source.count_enabled_users(), source.domains())
+    people = People(source, starts)
+    progress(f"Counting the people an attack can start from ({', '.join(p.title for p in starts)})")
+    domains, _ = await asyncio.gather(source.domains(), people.survey())
+    total_users = people.total
+    if target is not None:
+        held = next((c.label for p in starts for c in p.containers if target.is_a(c.label)), None)
+        if held is not None:
+            people.register(target.objectid, held)
+            target_members = await people.count(frozenset({target.objectid}))
 
-    progress("Finding paths from groups to Tier Zero")
+    progress(f"Finding paths from groups to {settings.target_description}")
     skipped: list[str] = []
     deep = _Deep()
-    group_graphs = await _discover_groups(source, ctx, progress, skipped, deep)
-    found: dict[str, tuple[AttackGraph, str]] = {oid: (g, "Group") for oid, g in group_graphs.items()}
-    if settings.include_users or not found:
-        progress("Finding paths users hold in their own right (not via group membership)")
-        user_graphs = await _discover_users(source, ctx, group_graphs, progress, skipped, deep)
-        found.update({oid: (g, "User") for oid, g in user_graphs.items()})
+    # A platform nobody is counted on (every account there is Tier Zero, or none is active) starts nothing.
+    peopled = [p for p in starts if people.holders[p.name] or p.name == "AD"]
+    labels = [c.label for p in peopled for c in p.containers]
+    found, unlisted = await _discover_groups(source, ctx, labels, progress, skipped, deep)
+    own_rights = [p for p in peopled if p.direct_rights or settings.include_users or not found]
+    if own_rights:
+        progress("Finding paths accounts hold in their own right (not via a group)")
+        groups = {oid: graph for oid, (graph, _) in found.items()}
+        accounts = await _discover_accounts(source, ctx, own_rights, starts, groups, progress, skipped, deep)
+        for oid, graph in accounts.items():
+            owner = next(p.identity for p in own_rights if p.identity and graph.start.is_a(p.identity.label))
+            found[oid] = (graph, owner.label)
 
-    group_ids = [oid for oid, (_, label) in found.items() if label == "Group"]
+    for oid, (_, label) in found.items():
+        people.register(oid, label)
+    group_ids = [oid for oid, (graph, label) in found.items() if label in labels]
     progress(f"Counting members of {len(group_ids)} groups with a path")
-    counts = await asyncio.gather(*(source.member_count(found[oid][0].start) for oid in group_ids))
-    members = dict(zip(group_ids, counts, strict=True))
+    counts = await asyncio.gather(*(people.count(frozenset({oid})) for oid in group_ids))
+    members: dict[str, int] = {}
+    for oid, n_members in zip(group_ids, counts, strict=True):
+        if n_members is None:
+            raise QueryError(f"Could not count the members of {found[oid][0].start.display}")
+        members[oid] = n_members
 
     progress("Scoring paths")
     probability_model = settings.risk_model == "probability"
     stitched = set(deep.stitched)
     rows: list[PathResult] = []
     for oid, (attack_graph, label) in found.items():
-        n = members.get(oid, 1) if label == "Group" else 1
+        n = members.get(oid, 1)
         pct = round(n / total_users * 100, 1) if total_users else 0.0
         path = attack_graph.best_path(ctx.objective)
         reach: Reach = attack_graph.reach(settings)
@@ -753,20 +854,9 @@ async def analyse(
             )
         )
 
-    # Distinct-user counts, memoised: the same group sets come up for many levels and links.
-    cache: dict[frozenset[str], int | None] = {}
-
-    async def count_users(groups: frozenset[str]) -> int | None:
-        if groups not in cache:
-            cache[groups] = await source.unique_members(sorted(groups))
-        return cache[groups]
-
-    user_rows = [r for r in rows if r.start_label == "User"]
-    via_groups = await count_users(frozenset(group_ids))
-    estimate = via_groups is None or bool(user_rows)
-    if via_groups is None:
-        via_groups = sum(members.values())
-    users_with_path = via_groups + len(user_rows)
+    with_path = await people.count(frozenset(found))
+    estimate = with_path is None
+    users_with_path = sum(r.members for r in rows) if with_path is None else with_path
     if total_users:
         users_with_path = min(users_with_path, total_users)
 
@@ -774,26 +864,26 @@ async def analyse(
     exposure_estimate = False
     candidates: list[WeakLink] = []
     plan: list[PlanStep] = []
-    universal = universal_groups(rows, total_users) if probability_model else []
-    if universal:
-        # Every user is also in the universal groups: a member of any start node has their routes too.
-        for r in rows:
-            if r.graph is not None:
-                r.exposed = Combined(r.graph, [u.graph for u in universal if u.graph is not None])
-                r.exposed_reach = r.exposed.reach(settings)
+    universal = universal_groups(rows, people.holders) if probability_model else {}
+    # Everyone on a platform is also in its universal groups: a member of any start node there has their
+    # routes too.
+    for r in rows:
+        everyone = universal.get(r.platform)
+        if everyone and r.graph is not None:
+            r.exposed = Combined(r.graph, [u.graph for u in everyone if u.graph is not None])
+            r.exposed_reach = r.exposed.reach(settings)
     if probability_model:
         progress("Computing exposure with distinct users")
         exposure, exposure_estimate = await distinct_exposure(
-            {r.path.start.objectid: r.exposure_reach for r in rows if r.start_label == "Group"},
-            {r.path.start.objectid: r.exposure_reach for r in user_rows},
+            {r.path.start.objectid: r.exposure_reach for r in rows},
             total_users,
-            count_users,
+            people.count,
             settings.exposure_levels,
         )
         progress("Ranking weakest links by exposure removed")
         # The sensitivity check compares the shown links with the next ones too: score twice as many.
         scored = results * 2 if settings.sensitivity_trials else results
-        candidates, truncated = await _rank_links(rows, scored, settings, total_users, exposure, count_users)
+        candidates, truncated = await _rank_links(rows, scored, settings, total_users, exposure, people.count)
         first = dataclasses.replace(candidates[0]) if candidates else None  # before the flag below
         if truncated:
             log.warning(
@@ -805,7 +895,7 @@ async def analyse(
         if first is not None and settings.plan_candidates:
             progress("Building the remediation plan (each fix ranked after the earlier ones)")
             plan = await remediation_plan(
-                rows, results, settings, total_users, exposure, count_users, first, first_complete=not truncated
+                rows, results, settings, total_users, exposure, people.count, first, first_complete=not truncated
             )
     else:
         weakest = goodhound_weakest_links(rows, results)
@@ -815,34 +905,41 @@ async def analyse(
     trials = settings.sensitivity_trials if probability_model else 0
     if trials:
         progress(f"Checking how the rankings hold up under {trials} plausible calibrations")
-        # Users with nothing but the universal groups' routes: all but those in a group that adds to them.
-        floor_users = 0
-        if universal:
-            floor = max(r.exposure_reach for r in universal)
-            above = frozenset(
-                r.path.start.objectid for r in rows if r.start_label == "Group" and r.exposure_reach > floor + 1e-12
+        # People with nothing but their platform's universal routes: all but those behind a start node that
+        # adds to them.
+        floor_people: dict[str, int] = {}
+        for name, everyone in universal.items():
+            floor = max(r.exposure_reach for r in everyone)
+            above = [r for r in rows if r.platform == name and r.exposure_reach > floor + 1e-12]
+            beating = await people.count(frozenset(r.path.start.objectid for r in above)) if above else 0
+            floor_people[name] = max(
+                0, people.holders[name] - (sum(r.members for r in above) if beating is None else beating)
             )
-            beating = await count_users(above) if above else 0
-            floor_users = max(0, total_users - (beating if beating is not None else sum(members[g] for g in above)))
-        rank_stability(rows, ranked[:results], weakest, candidates, settings, total_users, sort, floor_users)
+        rank_stability(
+            rows, ranked[:results], weakest, candidates, settings, total_users, sort, universal, floor_people
+        )
     return AnalysisResult(
         tenant=tenant,
         generated_at=started,
         domains=domains,
         total_enabled_users=total_users,
         users_with_path=users_with_path,
-        users_with_path_is_estimate=estimate,
+        users_with_path_is_estimate=estimate or people.estimated,
         all_paths=ranked,
         busiest=ranked[:results],
         weakest=weakest,
         queries_sent=source.queries_sent,
         settings=settings,
         exposure=None if exposure is None else round(exposure, 2),
-        exposure_is_estimate=exposure_estimate,
+        exposure_is_estimate=exposure_estimate or people.estimated,
         skipped_start_nodes=sorted(skipped),
         single_path_fallbacks=sorted(set(source.single_path_fallbacks) - set(skipped)),
-        opengraph=opengraph,
-        azure_kinds=azure_kinds,
+        platforms=extensions,
+        starts={p.name: people.holders[p.name] for p in starts},
+        admin_accounts={name: len(oids) for name, oids in people.admin_accounts.items() if oids},
+        accounts_only=people.accounts_only,
+        people=people,
+        unlisted_starts=unlisted,
         dual_control_platforms=len(dual_control),
         dual_control_keys=dual_control,
         possibly_truncated=sorted(set(source.possibly_truncated) - set(skipped)),

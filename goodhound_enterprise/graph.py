@@ -39,6 +39,10 @@ class Node:
     def display(self) -> str:
         return self.name or self.objectid or self.id
 
+    def is_a(self, label: str) -> bool:
+        """Whether this is a node of that kind (OpenGraph nodes have several)."""
+        return self.kind == label or label in self.kinds
+
 
 @dataclass(frozen=True)
 class Edge:

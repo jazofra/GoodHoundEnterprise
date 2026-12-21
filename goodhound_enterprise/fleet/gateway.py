@@ -9,7 +9,7 @@ through the same ``CypherGraphSource`` the deterministic engine uses. So:
 * every call is written to an audit log,
 * results are trimmed before they reach a model, which bounds token spend.
 
-Graph content is attacker-influenced (anyone who can edit an AD object controls
+Graph content is attacker-influenced (anyone who can edit an object controls
 its name and description), so results are returned as JSON data and the agent
 prompts tell the models never to follow instructions found inside them.
 """
@@ -26,6 +26,7 @@ from .. import cypher
 from ..analysis import AnalysisResult
 from ..backends.base import QueryError
 from ..graph import Graph, Node
+from ..platforms import PLATFORMS
 from ..risk import RiskContext
 from ..source import CypherGraphSource
 
@@ -162,8 +163,15 @@ class Gateway:
         settings = self.source.settings
         # Same dual-control platforms as the analysis, so the agents' numbers match the report's.
         ctx = RiskContext(settings, self.result.generated_at, self.result.dual_control_keys)
-        attack_edges = [e for e in settings.traversable_edges if e != "MemberOf"]
-        oid = _str("objectid (SID or GUID) exactly as given in the task or a previous tool result")
+        # What each platform's groups, teams and roles are filled through.
+        memberships = {
+            c.label: [k for k in p.membership if k in settings.traversable_edges]
+            for p in PLATFORMS
+            for c in p.containers
+        }
+        nesting = {k for kinds in memberships.values() for k in kinds}
+        attack_edges = [e for e in settings.traversable_edges if e not in nesting]
+        oid = _str("objectid (SID, GUID or other id) exactly as given in the task or a previous tool result")
 
         async def get_object(args: dict[str, Any]) -> Any:
             return node_json(await self._node(args["objectid"]), full=True)
@@ -182,15 +190,20 @@ class Gateway:
 
         async def group_members(args: dict[str, Any]) -> Any:
             group = await self._node(args["objectid"])
-            graph = await self._query(cypher.inbound(args["objectid"], ["MemberOf"]))
+            label = next((name for name in memberships if group.is_a(name)), None)
+            kinds = memberships.get(label or "") or ["MemberOf"]
+            graph = await self._query(cypher.inbound(args["objectid"], kinds))
             target = graph.by_objectid(args["objectid"])
             rows = _edges_json(graph, around=target.id, direction="in") if target else []
-            nested_users = await self.source.member_count(group) if group.kind == "Group" else None
+            counted, people = None, self.result.people
+            if label is not None and people is not None:
+                people.register(group.objectid, label)
+                counted = await people.count(frozenset({group.objectid}))
             return {
                 "group": node_json(group),
                 "direct_members_sample": rows[:MAX_LIST_ITEMS],
                 "direct_members_returned": len(rows),
-                "enabled_non_tier_zero_users_including_nested": nested_users,
+                f"enabled_non_tier_zero_{self.result.population}_including_nested": counted,
             }
 
         async def outbound_rights(args: dict[str, Any]) -> Any:
@@ -305,13 +318,13 @@ class Gateway:
 
         edge = {
             "source_objectid": oid,
-            "kind": _str("relationship kind, e.g. HasSession, AdminTo, MemberOf"),
+            "kind": _str("relationship kind, e.g. HasSession, AdminTo, MemberOf, Okta_AppAdmin, GH_HasRole"),
             "target_objectid": oid,
         }
         return [
             Tool(
                 "get_object",
-                "Properties of one AD object (name, kind, Tier Zero flag, description, enabled, timestamps...).",
+                "Properties of one object (name, kind, Tier Zero flag, description, enabled, timestamps...).",
                 {"objectid": oid},
                 get_object,
             ),
@@ -330,8 +343,8 @@ class Gateway:
             ),
             Tool(
                 "group_members",
-                "Direct members of a group (sample) and the count of enabled non-Tier Zero "
-                "users including nested membership.",
+                "Direct members of a group, team or role (sample) and how many enabled non-Tier Zero "
+                "people it holds, nested membership included.",
                 {"objectid": oid},
                 group_members,
             ),

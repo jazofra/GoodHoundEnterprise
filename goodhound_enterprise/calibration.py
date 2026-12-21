@@ -33,7 +33,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config import DETECTION_FAMILY, EXTENSION_EDGE_PROBABILITY, OPENGRAPH_EDGE_PROBABILITY, Settings, is_azure_kind
+from .config import DETECTION_FAMILY, EXTENSION_EDGE_PROBABILITY, Settings
 
 DETECTION = DETECTION_FAMILY
 #: Credible interval reported next to every estimate.
@@ -143,14 +143,11 @@ def current_value(settings: Settings, obs: Observation) -> float:
         return settings.per_action_detection
     if obs.kind in settings.structural_edges:
         raise ValueError(f"{obs.kind} is structural (no attacker action): there is nothing to calibrate")
-    opengraph = obs.kind in OPENGRAPH_EDGE_PROBABILITY and any(
-        obs.kind.startswith(f"{prefix.rstrip('_')}_") for prefix in settings.opengraph if prefix
-    )
-    azure = settings.azure and is_azure_kind(obs.kind)
-    if obs.kind not in settings.edge_probability and not opengraph and not azure:
+    extension = obs.kind in EXTENSION_EDGE_PROBABILITY and any(p.owns_kind(obs.kind) for p in settings.extensions)
+    if obs.kind not in settings.edge_probability and not extension:
         raise ValueError(
             f"{obs.kind} is not a relationship kind this configuration traverses "
-            "(check the spelling, or enable its OpenGraph extension or azure = true in the config)"
+            "(check the spelling, or add its platform to platforms in the config)"
         )
     fallback = EXTENSION_EDGE_PROBABILITY.get(obs.kind, settings.default_probability)
     base = settings.edge_probability.get(obs.kind, fallback)

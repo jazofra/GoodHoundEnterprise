@@ -20,6 +20,19 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .platforms import (
+    ACTIVE_DIRECTORY,
+    AUTO,
+    EXTENSION_EDGE_PROBABILITY,
+    EXTENSION_HINTS,
+    EXTENSION_STRUCTURAL_EDGES,
+    EXTENSIONS,
+    PLATFORMS,
+    Platform,
+    canonical_name,
+    platform,
+)
+
 #: Hunter rejects variable-length traversals longer than this.
 HUNTER_MAX_HOPS = 10
 #: Hunter requires a terminal literal ``LIMIT`` between 1 and this value.
@@ -155,137 +168,6 @@ DEFAULT_TARGETED_PROBABILITY: dict[str, float] = {}
 #: hop and are not exposed to per-action detection.
 STRUCTURAL_EDGES = frozenset({"MemberOf", "Contains", "GPLink"})
 
-# --------------------------------------------------------------------------
-# OpenGraph extensions (opt-in with ``opengraph = ["CyberArk", "MSSQL"]``)
-# --------------------------------------------------------------------------
-# Which relationship kinds are traversable comes from the tenant at run time
-# (Hunter's graph capability catalog); these tables only supply calibration
-# defaults. Kinds without an entry use ``default_probability``.
-OPENGRAPH_EDGE_PROBABILITY: dict[str, float] = {
-    # CyberArk (CyberArkHound): identity sync and containment are structural.
-    "CyberArk_SyncsToUser": 1.0,
-    "CyberArk_SyncsToGroup": 1.0,
-    "CyberArk_MemberOf": 1.0,
-    "CyberArk_Contains": 1.0,
-    "CyberArk_SyncsToADUser": 1.0,  # holding the vaulted credential is being that AD user
-    "CyberArk_HasAccessTo": 0.9,  # retrieve/use the password; OTP or exclusive access may slow it down
-    "CyberArk_CanRetrieveViaCCP": 0.85,  # needs code execution on an allowed application host
-    "CyberArk_CanGrantAccessTo": 0.8,  # grant yourself access first; audited
-    "CyberArk_ManagedBy": 0.8,
-    "CyberArk_CanHijackViaReconcile": 0.7,
-    "CyberArk_CanConnect": 0.6,  # PSM session: isolated and monitored, no password disclosed
-    # MSSQL (MSSQLHound)
-    "MSSQL_MemberOf": 1.0,
-    "MSSQL_Contains": 1.0,
-    "MSSQL_HasLogin": 1.0,  # an AD principal acting through its own login
-    "MSSQL_ControlServer": 0.9,
-    "MSSQL_ControlDB": 0.9,
-    "MSSQL_Owns": 0.9,
-    "MSSQL_AddMember": 0.9,
-    "MSSQL_ChangePassword": 0.9,
-    "MSSQL_ExecuteAs": 0.9,
-    "MSSQL_ExecuteAsOwner": 0.85,
-    "MSSQL_GrantAnyPermission": 0.85,
-    "MSSQL_GrantAnyDBPermission": 0.85,
-    "MSSQL_ServiceAccountFor": 0.9,
-    "MSSQL_HostFor": 0.85,
-    "MSSQL_ExecuteOnHost": 0.8,
-    "MSSQL_LinkedAsAdmin": 0.8,
-    "MSSQL_GetAdminTGS": 0.7,
-    "MSSQL_GetTGS": 0.6,
-    "MSSQL_HasDBScopedCred": 0.6,  # the stored credential may not be usable
-    "MSSQL_HasMappedCred": 0.6,
-    "MSSQL_HasProxyCred": 0.6,
-    "MSSQL_CoerceAndRelayToMSSQL": 0.5,
-}
-
-OPENGRAPH_STRUCTURAL_EDGES = frozenset(
-    {
-        "CyberArk_SyncsToUser",
-        "CyberArk_SyncsToGroup",
-        "CyberArk_MemberOf",
-        "CyberArk_Contains",
-        "CyberArk_SyncsToADUser",
-        "MSSQL_MemberOf",
-        "MSSQL_Contains",
-        "MSSQL_HasLogin",
-    }
-)
-
-# --------------------------------------------------------------------------
-# Azure / Entra ID (opt-in with ``azure = true`` or ``--azure``)
-# --------------------------------------------------------------------------
-# Hybrid paths: an AD user synced to Entra ID (SyncedToEntraUser), Entra roles and Azure RBAC
-# (AZ* kinds), and back to AD through password writeback (SyncedToADUser). Start nodes stay AD
-# groups (and users), and the targets are every Tier Zero node, Azure's included. As with
-# OpenGraph, the traversable kinds come from the tenant's capability catalog when it has one; this
-# table supplies calibration defaults and the kinds to use without a catalog (BloodHound's Azure
-# pathfinding kinds). Kinds without an entry use ``default_probability``.
-AZURE_EDGE_PROBABILITY: dict[str, float] = {
-    # Hybrid identity.
-    "SyncedToEntraUser": 0.7,  # the new AD password syncs, but MFA / Conditional Access may block sign-in
-    "SyncedToADUser": 0.8,  # a cloud password reset reaches AD only through password writeback
-    # Structural: membership, containment and role assignment.
-    "AZMemberOf": 1.0,
-    "AZContains": 1.0,
-    "AZHasRole": 1.0,
-    "AZRunsAs": 1.0,  # an app runs as its service principal
-    # Entra ID roles and Graph permissions over the tenant or its principals.
-    "AZGlobalAdmin": 0.95,
-    "AZPrivilegedRoleAdmin": 0.9,  # assigns itself any role
-    "AZPrivilegedAuthAdmin": 0.85,  # resets credentials and MFA of admins
-    "AZResetPassword": 0.8,  # the target's MFA may still block the sign-in
-    "AZAddMembers": 0.95,
-    "AZAddOwner": 0.9,
-    "AZAddSecret": 0.95,  # a new client secret on an app or service principal
-    "AZOwns": 0.9,
-    "AZAppAdmin": 0.9,
-    "AZCloudAppAdmin": 0.9,
-    "AZMGAddMember": 0.9,
-    "AZMGAddOwner": 0.9,
-    "AZMGAddSecret": 0.9,
-    "AZMGGrantAppRoles": 0.9,
-    "AZMGGrantRole": 0.9,
-    "AZRoleEligible": 0.7,  # PIM activation may need approval, MFA or a justification
-    "AZRoleApprover": 0.6,  # needs someone else's activation request to approve
-    # Azure resource manager (RBAC on subscriptions, resource groups and resources).
-    "AZOwner": 0.9,
-    "AZUserAccessAdministrator": 0.9,
-    "AZContributor": 0.85,
-    "AZExecuteCommand": 0.85,  # run command on a VM
-    "AZVMContributor": 0.85,
-    "AZVMAdminLogin": 0.8,
-    "AZManagedIdentity": 0.9,  # code on the resource can request the identity's tokens
-    "AZKeyVaultContributor": 0.8,  # grant itself an access policy first
-    "AZGetSecrets": 0.85,
-    "AZGetKeys": 0.8,
-    "AZGetCertificates": 0.8,
-    "AZAKSContributor": 0.8,
-    "AZAutomationContributor": 0.8,
-    "AZAvereContributor": 0.8,
-    "AZLogicAppContributor": 0.8,
-    "AZWebsiteContributor": 0.8,
-    "AZNodeResourceGroup": 0.8,
-}
-
-AZURE_STRUCTURAL_EDGES = frozenset({"AZMemberOf", "AZContains", "AZHasRole", "AZRunsAs"})
-
-#: Relationship kinds outside the AZ prefix that only exist in hybrid (AD + Entra ID) tenants.
-AZURE_HYBRID_EDGES = frozenset({"SyncedToEntraUser", "SyncedToADUser"})
-
-
-def is_azure_kind(kind: str) -> bool:
-    """An Azure / Entra ID relationship kind (``--azure``): AZ* or a hybrid sync kind."""
-    return (kind.startswith("AZ") and kind[2:3].isupper()) or kind in AZURE_HYBRID_EDGES
-
-
-#: Calibration defaults of every opt-in kind (OpenGraph and Azure).
-EXTENSION_EDGE_PROBABILITY: dict[str, float] = {**OPENGRAPH_EDGE_PROBABILITY, **AZURE_EDGE_PROBABILITY}
-
-#: Relationships into a CyberArk account that are gated by the account platform's
-#: dual-control setting (CCP retrieval by applications is not).
-DUAL_CONTROL_GATED_EDGES = frozenset({"CyberArk_HasAccessTo", "CyberArk_CanGrantAccessTo", "CyberArk_Contains"})
-
 RISK_MODELS = ("probability", "goodhound")
 
 #: Factors of a relationship's probability that are varied on their own by the sensitivity check, as
@@ -347,7 +229,7 @@ _NUMBER_SETTINGS = (
     "dual_control_probability",
     "sensitivity_spread",
 )
-_BOOL_SETTINGS = ("include_users", "all_shortest_paths", "reuse_suffixes", "stitch", "reliable_search", "azure")
+_BOOL_SETTINGS = ("include_users", "all_shortest_paths", "reuse_suffixes", "stitch", "reliable_search")
 _TEXT_SETTINGS = ("target_label", "target_objectid", "domain_sid", "risk_model")
 #: Settings that change how fast a run goes, or what the report adds, but not what it finds:
 #: left out of the fingerprint, so changing them does not break the trend.
@@ -400,23 +282,7 @@ REMEDIATION_HINTS: dict[str, str] = {
     "GPLink": "Review who can edit the linked GPO.",
     "Contains": "Review who controls the parent OU/container.",
     "ADCSESC1": "Fix the vulnerable certificate template (ESC1).",
-    "CyberArk_HasAccessTo": "Remove the safe/account permission, or move the account to a dual-control platform.",
-    "CyberArk_CanGrantAccessTo": "Remove Manage Safe Members from non-Tier Zero identities.",
-    "CyberArk_SyncsToGroup": "Review which AD group is mapped to this CyberArk group.",
-    "CyberArk_SyncsToADUser": "Keep Tier Zero credentials in dedicated, dual-control safes.",
-    "MSSQL_HasLogin": "Remove the SQL login or reduce its server privileges.",
-    "SyncedToEntraUser": "Do not sync privileged cloud identities from AD: use cloud-only admin accounts.",
-    "SyncedToADUser": "Keep Tier Zero AD accounts out of Entra ID sync, or turn off password writeback for them.",
-    "AZMemberOf": "Review the Entra ID group membership; use PIM for privileged groups.",
-    "AZHasRole": "Remove the Entra ID role assignment, or make it eligible (PIM) instead of active.",
-    "AZResetPassword": "Scope the password reset role with administrative units; protect admins with MFA.",
-    "AZAddSecret": "Remove the application administrator right or the app ownership.",
-    "AZOwns": "Remove the ownership; owners of privileged apps and groups control them.",
-    "AZOwner": "Remove the Owner role assignment, or move it to a narrower scope.",
-    "AZUserAccessAdministrator": "Remove the User Access Administrator role assignment.",
-    "AZExecuteCommand": "Restrict who can run commands on VMs that hold privileged identities.",
-    "AZManagedIdentity": "Reduce the managed identity's roles to what the workload needs.",
-    "MSSQL_ExecuteOnHost": "Disable xp_cmdshell/agent jobs or run SQL Server as a low-privilege account.",
+    **EXTENSION_HINTS,
 }
 
 
@@ -435,8 +301,9 @@ class Settings:
     target_objectid: str | None = None
     #: Restrict start nodes to one domain (``domainsid`` property).
     domain_sid: str | None = None
-    #: Also compute paths that start from individual users (GoodHound only did
-    #: this when no group had a path).
+    #: Also compute paths that start from rights AD and Entra ID users hold themselves, not through a
+    #: group (GoodHound only did this when no group had a path). On platforms where rights are commonly
+    #: given to accounts directly (Okta, GitHub, CyberArk, SQL Server) it is always done.
     include_users: bool = False
     page_size: int = HUNTER_MAX_LIMIT
     #: Max shortest paths fetched per start node (one per reachable target).
@@ -474,12 +341,14 @@ class Settings:
     #: connected to the groups it reaches that have a path of their own. Costs one extra
     #: query per start node without a path.
     stitch: bool = True
-    #: OpenGraph extensions to traverse, by relationship-kind prefix (e.g. "CyberArk",
-    #: "MSSQL"). The traversable kinds are resolved from the tenant when the run starts.
-    opengraph: list[str] = field(default_factory=list)
-    #: Also traverse Azure / Entra ID: AZ* kinds and the AD <-> Entra ID sync kinds. Start nodes stay
-    #: AD; Tier Zero targets include Azure's. The kinds are resolved from the tenant when the run starts.
-    azure: bool = False
+    #: Platforms whose relationships are traversed besides Active Directory's: names from ``platforms``
+    #: ("Azure", "Okta", "GitHub", "CyberArk", "MSSQL", "ShareHound"), the prefix of any other OpenGraph
+    #: extension, or "auto": every known platform found in the tenant. ["AD"] keeps to Active Directory.
+    #: The relationship kinds are resolved from the tenant when the run starts.
+    platforms: list[str] = field(default_factory=lambda: [AUTO])
+    #: Platforms an attack can start on. Empty: every traversed platform that has accounts (only AD when
+    #: ``domain_sid`` is set). ["AD"] assumes the attacker's first foothold is an AD account.
+    start_from: list[str] = field(default_factory=list)
     #: Chance of getting a password release approved when the account's CyberArk platform
     #: requires dual control: the attacker must also compromise or deceive an approver.
     dual_control_probability: float = 0.25
@@ -530,8 +399,10 @@ class Settings:
             value = getattr(self, name)
             if value is not None and not isinstance(value, str):
                 raise ValueError(f"{name} must be text, got {value!r}")
-        if not isinstance(self.opengraph, list) or not all(isinstance(p, str) for p in self.opengraph):
-            raise ValueError(f"opengraph must be a list of names, got {self.opengraph!r}")
+        for name in ("platforms", "start_from"):
+            value = getattr(self, name)
+            if not isinstance(value, list) or not all(isinstance(p, str) for p in value):
+                raise ValueError(f"{name} must be a list of names, got {value!r}")
         if not isinstance(self.reliable_thresholds, list) or not all(map(is_number, self.reliable_thresholds)):
             raise ValueError(f"reliable_thresholds must be a list of probabilities, got {self.reliable_thresholds!r}")
         if not isinstance(self.shared_controls, dict):
@@ -570,8 +441,49 @@ class Settings:
                     kind_of = "a whole number" if whole else "a number"
                     raise ValueError(f"[{table}] {kind} must be {kind_of}, got {value!r}")
 
+    def _check_platforms(self) -> None:
+        names = [canonical_name(p) for p in self.platforms if p.strip()] or [AUTO]
+        for name in names:
+            if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name):
+                raise ValueError(f"platforms: {name!r} is neither a platform nor a relationship-kind prefix")
+        order = {p.name: i for i, p in enumerate(PLATFORMS)}
+        self.platforms = sorted(dict.fromkeys(names), key=lambda n: (n != AUTO, order.get(n, len(order)), n))
+        starts = [canonical_name(p) for p in self.start_from if p.strip()]
+        for name in starts:
+            if platform(name).identity is None:
+                can = ", ".join(p.name for p in PLATFORMS if p.identity)
+                raise ValueError(f"start_from: attacks cannot start on {name!r} (choose from {can})")
+            if name != ACTIVE_DIRECTORY.name and not self.traverses(name):
+                raise ValueError(f"start_from: {name} is not in platforms, so none of its paths would be seen")
+        self.start_from = sorted(dict.fromkeys(starts), key=lambda n: order[n])
+
+    @property
+    def auto_platforms(self) -> bool:
+        return AUTO in self.platforms
+
+    def traverses(self, name: str) -> bool:
+        """Whether a run with these settings may traverse the platform called ``name``."""
+        return name in self.platforms or (self.auto_platforms and any(p.name == name for p in EXTENSIONS))
+
+    @property
+    def extensions(self) -> list[Platform]:
+        """The platforms besides AD to look for in the tenant."""
+        named = [platform(n) for n in self.platforms if n not in (AUTO, ACTIVE_DIRECTORY.name)]
+        if not self.auto_platforms:
+            return named
+        return [*EXTENSIONS, *(p for p in named if p not in EXTENSIONS)]
+
+    def may_start_on(self, name: str) -> bool:
+        if self.start_from:
+            return name in self.start_from
+        return name == ACTIVE_DIRECTORY.name or not self.domain_sid
+
     def __post_init__(self) -> None:
         self._check_types()
+        self._check_platforms()
+        #: Kinds of other platforms that this tenant has.
+        self._resolved: set[str] = set()
+        self._extensions = (*EXTENSIONS, *(p for p in self.extensions if p not in EXTENSIONS))
         if not 1 <= self.max_hops <= HUNTER_MAX_HOPS:
             raise ValueError(f"max_hops must be between 1 and {HUNTER_MAX_HOPS} (Hunter limit)")
         for name in ("page_size", "paths_per_start"):
@@ -659,13 +571,11 @@ class Settings:
                 )
 
     def may_traverse(self, kind: str) -> bool:
-        """Whether a run with these settings can traverse ``kind``: configured, or an opt-in kind
-        (OpenGraph, Azure) that is resolved from the tenant when the run starts."""
-        if kind in self.traversable_edges or kind in EXTENSION_EDGE_PROBABILITY:
+        """Whether a run with these settings can traverse ``kind``: configured, or a kind of one of the
+        platforms, which are resolved from the tenant when the run starts."""
+        if kind in self.edge_probability or kind in self.edge_costs or kind in EXTENSION_EDGE_PROBABILITY:
             return True
-        if self.azure and is_azure_kind(kind):
-            return True
-        return any(kind.startswith(f"{prefix.rstrip('_')}_") for prefix in self.opengraph if prefix)
+        return any(p.owns_kind(kind) for p in self.extensions)
 
     def spread(self, family: str) -> float:
         """Log-odds spread of one family in the sensitivity trials."""
@@ -687,7 +597,13 @@ class Settings:
 
     @property
     def traversable_edges(self) -> list[str]:
-        return list(dict.fromkeys([*self.edge_costs, *self.edge_probability]))
+        """Relationship kinds the queries may use.
+
+        Another platform's kind counts only once it was found in the tenant (``add_edges``), also when
+        the configuration sets its probability: Hunter rejects a query that names a kind it does not know.
+        """
+        kinds = dict.fromkeys([*self.edge_costs, *self.edge_probability])
+        return [k for k in kinds if k in self._resolved or not any(p.owns_kind(k) for p in self._extensions)]
 
     @property
     def target_description(self) -> str:
@@ -695,16 +611,17 @@ class Settings:
 
     @property
     def structural_edges(self) -> frozenset[str]:
-        return STRUCTURAL_EDGES | OPENGRAPH_STRUCTURAL_EDGES | AZURE_STRUCTURAL_EDGES
+        return STRUCTURAL_EDGES | EXTENSION_STRUCTURAL_EDGES
 
     def add_edges(self, kinds: Iterable[str]) -> list[str]:
-        """Make extra (OpenGraph, Azure) relationship kinds traversable; values already set (TOML) win."""
+        """Make another platform's relationship kinds traversable; values already set (TOML) win."""
         added = []
         for kind in kinds:
             if kind not in self.edge_probability:
                 self.edge_probability[kind] = EXTENSION_EDGE_PROBABILITY.get(kind, self.default_probability)
             if kind not in self.edge_costs:
                 self.edge_costs[kind] = 0 if kind in self.structural_edges else self.default_cost
+            self._resolved.add(kind)
             added.append(kind)
         return added
 
@@ -749,7 +666,7 @@ class Settings:
     def technique_probability(self, edge_kind: str) -> float:
         """The best technique probability a relationship kind has, over any target kind.
 
-        An opt-in kind not resolved yet counts with the default it will get (see ``add_edges``).
+        A platform's kind that is not resolved yet counts with the default it will get (see ``add_edges``).
         """
         targeted = [p for key, p in self.targeted_probability.items() if key.partition("->")[0] == edge_kind]
         base = self.edge_probability.get(edge_kind, EXTENSION_EDGE_PROBABILITY.get(edge_kind, self.default_probability))
@@ -803,6 +720,18 @@ def _read_config(path: str | Path) -> dict[str, Any]:
     return raw
 
 
+def _legacy_platforms(raw: dict[str, Any]) -> None:
+    """Older configurations switched platforms on one by one (``opengraph = [...]``, ``azure = true``)."""
+    opengraph, azure = raw.pop("opengraph", None), raw.pop("azure", None)
+    if azure not in (None, True, False):
+        raise ValueError(f"azure must be true or false, got {azure!r}")
+    if opengraph is not None and not isinstance(opengraph, list):
+        raise ValueError(f"opengraph must be a list of names, got {opengraph!r}")
+    names = [*(opengraph or []), *(["Azure"] if azure else [])]
+    if names and "platforms" not in raw:
+        raw["platforms"] = names
+
+
 def load_settings(path: str | Path | Iterable[str | Path] | None, **overrides: object) -> Settings:
     """Build settings from optional TOML files plus CLI overrides (non-None only).
 
@@ -819,6 +748,7 @@ def load_settings(path: str | Path | Iterable[str | Path] | None, **overrides: o
                 raw[key] = {**raw[key], **value}
             else:
                 raw[key] = value
+    _legacy_platforms(raw)
     if "reliable_threshold" in raw:  # older configurations: one tier
         legacy = raw.pop("reliable_threshold")
         raw.setdefault("reliable_thresholds", [legacy])

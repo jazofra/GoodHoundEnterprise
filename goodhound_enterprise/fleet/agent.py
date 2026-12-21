@@ -24,8 +24,10 @@ FALLBACK_MODELS = {
     "claude-fable-5-2",
     "claude-mythos-5-2",
     "claude-fable-5-1",
+    "claude-opus-5-6",
     "claude-opus-5-5",
     "claude-opus-5",
+    "claude-sonnet-5-6",
     "claude-sonnet-5-5",
 }
 
@@ -105,6 +107,7 @@ async def run_agent(
     run = AgentRun(name=name, model=cfg.model)
     tools = gateway.tool_params() if gateway else []
     messages: list[dict[str, Any]] = [{"role": "user", "content": task}]
+    resent = False
     while run.turns <= cfg.max_turns:
         if budget.exhausted:
             run.error = "token budget exhausted"
@@ -117,6 +120,15 @@ async def run_agent(
             details = getattr(response, "stop_details", None)
             run.error = f"declined by the model (category: {getattr(details, 'category', None)})"
             return run
+        if response.stop_reason == "schema_enforcement_failed":
+            # The answer (or a tool call in it) does not match its schema: nothing in it may be used or go
+            # into the conversation. The same request can succeed when it is sent again.
+            if resent:
+                run.error = "the model's output did not match the schema, twice"
+                return run
+            resent = True
+            continue
+        resent = False
         messages.append({"role": "assistant", "content": response.content})
 
         if response.stop_reason == "pause_turn":

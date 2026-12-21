@@ -9,7 +9,7 @@ import pytest
 
 from goodhound_enterprise import cli
 from goodhound_enterprise.analysis import analyse
-from goodhound_enterprise.backends.demo import DOMAIN_SID, DemoExecutor
+from goodhound_enterprise.backends.demo import DOMAIN_SID, DemoExecutor, build_demo_graph
 from goodhound_enterprise.config import Settings
 from goodhound_enterprise.fleet import FleetConfig, run_fleet
 from goodhound_enterprise.fleet import report as fleet_report
@@ -210,18 +210,18 @@ async def test_fleet_end_to_end_with_fake_model(gateway):
     assert [c.task.item for c in fr.cards] == ["link-1", "link-2", "link-3", "path-1", "path-2"]
     assert all(c.verified for c in fr.cards)
     assert fr.plan and len(fr.plan["actions"]) == 5 and not fr.plan_error
-    assert fr.budget.by_model["claude-sonnet-5-5"]["input"] == 10 * 1000  # 2 turns x 5 agents
-    assert fr.budget.by_model["claude-opus-5-5"]["output"] == 200
+    assert fr.budget.by_model["claude-sonnet-5-6"]["input"] == 10 * 1000  # 2 turns x 5 agents
+    assert fr.budget.by_model["claude-opus-5-6"]["output"] == 200
 
     worker_req = model.requests[0]
-    assert worker_req["model"] == "claude-sonnet-5-5"
+    assert worker_req["model"] == "claude-sonnet-5-6"
     assert worker_req["output_config"]["effort"] == "medium"
     assert worker_req["output_config"]["format"]["schema"] is CARD_SCHEMA
     assert worker_req["cache_control"] == {"type": "ephemeral"}
     assert worker_req["fallbacks"] == "default" and worker_req["betas"] == [FALLBACK_BETA]
     assert all(t["strict"] for t in worker_req["tools"])
     lead_req = model.requests[-1]
-    assert lead_req["model"] == "claude-opus-5-5" and "tools" not in lead_req
+    assert lead_req["model"] == "claude-opus-5-6" and "tools" not in lead_req
 
 
 async def test_loop_is_append_only(gateway):
@@ -250,6 +250,37 @@ async def test_refusals_and_bad_answers_do_not_sink_the_run(gateway):
     assert by_item["link-3"].verified and fr.plan
 
 
+async def test_output_that_breaks_its_schema_is_discarded_and_sent_again(gateway):
+    class Breaks(FakeModel):
+        def __init__(self, times):
+            super().__init__()
+            self.times = times
+
+        async def create(self, **kwargs):
+            if self.times:
+                self.times -= 1
+                self.requests.append({**kwargs, "messages": list(kwargs["messages"])})
+                return message([block("text", text='{"item": "li')], "schema_enforcement_failed")
+            return await super().create(**kwargs)
+
+    once = Breaks(1)
+    fr = await run_fleet(gateway, once, FleetConfig(links=1, paths=0))
+    assert fr.cards[0].verified and len(once.requests[0]["messages"]) == 1
+    fr = await run_fleet(gateway, Breaks(2), FleetConfig(links=1, paths=0))
+    assert "did not match the schema" in fr.cards[0].run.error
+
+
+async def test_the_gateway_counts_people_in_groups_of_any_platform():
+    graph = build_demo_graph(platforms=["Okta", "GitHub"])
+    source = CypherGraphSource(DemoExecutor(graph), Settings(rate_limit=0, sensitivity_trials=0))
+    gw = Gateway(source, await analyse(source, tenant="demo"))
+    out, _ = await call(gw, "group_members", objectid="GHTEAM-DEVELOPERS-DEMO")
+    assert out["enabled_non_tier_zero_people_including_nested"] == 45
+    assert out["direct_members_sample"][0]["relationship"] == "GH_MemberOf"
+    out, _ = await call(gw, "group_members", objectid="OKTAGROUP-DESK-DEMO")
+    assert out["enabled_non_tier_zero_people_including_nested"] == 30
+
+
 async def test_token_budget_stops_new_work(gateway):
     fr = await run_fleet(gateway, FakeModel(), FleetConfig(links=3, paths=2, concurrency=1, token_budget=1))
     assert len(fr.cards) == 1 and fr.cards[0].run.error == "token budget exhausted"
@@ -273,7 +304,7 @@ async def test_haiku_gets_no_fallbacks_param(gateway):
     assert "fallbacks" not in model.requests[0] and "betas" not in model.requests[0]
 
 
-@pytest.mark.parametrize("model", ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5"])
+@pytest.mark.parametrize("model", ["claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6"])
 def test_current_models_get_server_side_fallbacks(model):
     req = _request(AgentConfig(model), "s", [], [], {"type": "object"})
     assert req["fallbacks"] == "default" and req["betas"] == [FALLBACK_BETA]
@@ -377,7 +408,7 @@ async def test_real_sdk_request_shape(gateway):
         system="sys",
         task=task.prompt,
         schema=CARD_SCHEMA,
-        cfg=AgentConfig("claude-sonnet-5-5"),
+        cfg=AgentConfig("claude-sonnet-5-6"),
         budget=TokenBudget(10**9),
     )
     assert run.output["verdict"] == "fix_now" and run.tool_calls == 1 and not run.error

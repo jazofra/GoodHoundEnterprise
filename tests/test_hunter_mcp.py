@@ -14,7 +14,7 @@ from mcp.server.mcpserver import MCPServer
 
 from goodhound_enterprise.analysis import analyse
 from goodhound_enterprise.backends.base import QueryError
-from goodhound_enterprise.backends.demo import DemoExecutor
+from goodhound_enterprise.backends.demo import DemoExecutor, DemoGraph, build_demo_graph
 from goodhound_enterprise.backends.hunter import HunterExecutor, hunter_url, pick_cypher_tool
 from goodhound_enterprise.backends.rest import RestExecutor, sign_request
 from goodhound_enterprise.config import Settings
@@ -22,8 +22,8 @@ from goodhound_enterprise.cypher import UnsafeQueryError, assert_hunter_safe
 from goodhound_enterprise.source import CypherGraphSource
 
 
-def fake_hunter() -> tuple[MCPServer, DemoExecutor]:
-    demo = DemoExecutor()
+def fake_hunter(graph: DemoGraph | None = None) -> tuple[MCPServer, DemoExecutor]:
+    demo = DemoExecutor(graph)
     srv = MCPServer("fake-hunter")
 
     @srv.tool()
@@ -268,7 +268,7 @@ async def test_retryable_hunter_problem_raises_retryable_error():
 async def test_opengraph_kinds_come_from_the_hunter_capability_catalog():
     import json as _json
 
-    srv, demo = fake_hunter()
+    srv, demo = fake_hunter(build_demo_graph(platforms=["CyberArk"]))
 
     @srv.resource("hunter://graph/capabilities")
     def capabilities() -> str:
@@ -285,11 +285,11 @@ async def test_opengraph_kinds_come_from_the_hunter_capability_catalog():
     async with Client(srv) as client:
         executor = HunterExecutor(client)
         await executor.setup()
-        settings = Settings(rate_limit=0, session_half_life_days=0, opengraph=["CyberArk", "AWS"])
+        settings = Settings(rate_limit=0, session_half_life_days=0, platforms=["CyberArk", "AWS"])
         source = CypherGraphSource(executor, settings)
         result = await analyse(source, tenant="fake")
-    enabled = result.opengraph["CyberArk"]
+    enabled = result.platforms["CyberArk"]
     assert "CyberArk_HasAccessTo" in enabled and "CyberArk_CanApprove" not in enabled
-    assert "AWS" not in result.opengraph  # no such kinds on the tenant: never sent in a query
+    assert "AWS" not in result.platforms  # no such kinds on the tenant: never sent in a query
     assert "MSSQL_HasLogin" not in settings.traversable_edges
     assert "PAM OPERATORS@CONTOSO.LOCAL" in {r.path.start.name for r in result.all_paths}
