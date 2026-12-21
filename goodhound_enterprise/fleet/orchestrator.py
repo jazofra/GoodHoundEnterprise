@@ -26,9 +26,9 @@ log = logging.getLogger(__name__)
 class FleetConfig:
     links: int = 5
     paths: int = 3
-    worker_model: str = "claude-sonnet-5-5"
+    worker_model: str = "claude-sonnet-5-6"
     worker_effort: str = "medium"
-    lead_model: str = "claude-opus-5-5"
+    lead_model: str = "claude-opus-5-6"
     lead_effort: str = "high"
     concurrency: int = 4
     max_turns: int = 16
@@ -76,15 +76,15 @@ def _edge_line(src_name: str, src: str, kind: str, dst_name: str, dst: str) -> s
 def _link_impact(link: WeakLink, result: AnalysisResult) -> str:
     if link.risk_reduction is not None:
         return (
-            f"{link.paths} start node(s) with {link.users_exposed} distinct enabled non-Tier Zero users depend on "
-            f"this relationship. Removing it lowers the tenant's probability-weighted exposure by "
-            f"{link.risk_reduction} points (of {result.exposure}%), counting each user once at their best "
-            "remaining path."
+            f"{link.paths} start node(s) with {link.users_exposed} distinct enabled non-Tier Zero "
+            f"{result.population} depend on this relationship. Removing it lowers the tenant's "
+            f"probability-weighted exposure by {link.risk_reduction} points (of {result.exposure}%), counting everyone "
+            "once at their best remaining path."
         )
     return (
         f"this relationship appears in {link.paths} of {result.total_paths} attack paths to Tier Zero "
         f"({link.percentage}%), whose start groups have {link.users_exposed} enabled non-Tier Zero members in "
-        "total (users in several groups counted more than once)."
+        f"total ({result.population} in several groups counted more than once)."
     )
 
 
@@ -122,7 +122,7 @@ def path_task(index: int, row: PathResult, result: AnalysisResult) -> Task:
 Attack path to validate, starting at {row.path.start.display} [{row.path.start.objectid}] ({row.start_label}):
 {lines}
 
-From the analysis run on {result.generated_at:%Y-%m-%d}: {row.members} enabled non-Tier Zero users
+From the analysis run on {result.generated_at:%Y-%m-%d}: {row.members} enabled non-Tier Zero {result.population}
 ({row.percentage}% of {result.total_enabled_users}) start here. {_path_impact(row)} Risk: {row.risk}
 (rank #{index}).
 Cypher that renders it: {row.query}
@@ -162,6 +162,9 @@ def synthesis_input(result: AnalysisResult, cards: list[Card]) -> str:
         "analysis": {
             "tenant": result.tenant,
             "generated_at": result.generated_at.isoformat(timespec="minutes"),
+            "counted_as": result.population,  # AD users, or people with an account on any start platform
+            "attacks_can_start_on": result.starts,
+            "platforms_crossed": ["AD", *result.platforms],
             "enabled_non_tier_zero_users": result.total_enabled_users,
             "users_with_a_path": result.users_with_path,
             "percent_with_a_path": result.percentage_with_path,
@@ -171,6 +174,7 @@ def synthesis_input(result: AnalysisResult, cards: list[Card]) -> str:
             "busiest_paths": [
                 {
                     "start": p.path.start.display,
+                    "platform": p.platform,
                     "users": p.members,
                     "risk": p.risk,
                     "reach_probability": round(p.reach, 3),

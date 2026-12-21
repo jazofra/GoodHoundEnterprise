@@ -146,9 +146,9 @@ async def test_suffix_reuse_saves_queries_only_when_enabled():
         return sum("ShortestPaths(" in q and "(w:Group)" not in q and "CanRDP" in q for q in executor.log)
 
     _, executor = await run_demo(concurrency=1)
-    assert path_queries(executor) == 11  # every non-Tier Zero group
+    assert path_queries(executor) == 10  # every non-Tier Zero group
     result, executor = await run_demo(concurrency=1, reuse_suffixes=True)
-    assert path_queries(executor) < 11
+    assert path_queries(executor) < 10
     assert len(result.all_paths) == 9
 
 
@@ -211,7 +211,9 @@ async def test_include_users_finds_direct_user_paths_but_not_inherited_ones():
     # and via its own Domain Users membership -> APP01.
     assert user_rows[0].path.probability == pytest.approx(RESET * ADMIN * SESSION)
     assert user_rows[0].reach == pytest.approx(RESET * (1 - (1 - ADMIN * SESSION) * (1 - RDP * SESSION)))
-    assert result.users_with_path_is_estimate and result.exposure_is_estimate
+    # That user is counted once, not once more on top of Domain Users: exact.
+    assert not result.users_with_path_is_estimate and not result.exposure_is_estimate
+    assert result.users_with_path == 386
 
 
 async def test_fixed_path_shows_as_resolved_in_history(tmp_path):
@@ -347,15 +349,15 @@ async def test_weakest_link_early_stop_matches_exhaustive_ranking():
     assert top3.queries_sent < everything.queries_sent  # the bound skipped exact scoring of the tail
 
 
-async def test_ad_only_runs_ignore_opengraph_edges():
-    result, executor = await run_demo()
+async def test_ad_only_runs_ignore_other_platforms():
+    result, executor = await run_demo(build_demo_graph(platforms=["CyberArk"]), platforms=["AD"])
     assert "PAM OPERATORS" not in by_start(result) and "MARKETING" not in by_start(result)
     assert not any("CyberArk" in q for q in executor.log)
-    assert result.opengraph == {}
+    assert result.platforms == {} and list(result.starts) == ["AD"]
 
 
 async def test_cyberark_paths_and_dual_control():
-    result, executor = await run_demo(opengraph=["CyberArk"])
+    result, executor = await run_demo(build_demo_graph(platforms=["CyberArk"]), platforms=["CyberArk"])
     rows = by_start(result)
     access = 0.9 * D  # HasAccessTo is an attacker action; the sync and containment hops are structural
     # PAM OPERATORS -> CyberArk group -> safe -> vaulted ADM.JSMITH -> AD user (Tier Zero): no approval needed.
@@ -371,13 +373,15 @@ async def test_cyberark_paths_and_dual_control():
     marketing = rows["MARKETING"]
     assert marketing.path.hops[-1].target.name == "ADM.KLEE@CONTOSO.LOCAL"
     assert marketing.reach == pytest.approx(access * 0.25)
-    assert result.opengraph["CyberArk"] and result.dual_control_platforms == 1
-    assert "OpenGraph edges traversed" in dict(report._summary(result))
+    assert result.platforms["CyberArk"] and result.dual_control_platforms == 1
+    assert "Platforms crossed besides AD" in dict(report._summary(result))
     for q in executor.log:
         cypher.assert_hunter_safe(q)
 
     # A softer approval process raises the chance accordingly.
-    lenient, _ = await run_demo(opengraph=["CyberArk"], dual_control_probability=0.5)
+    lenient, _ = await run_demo(
+        build_demo_graph(platforms=["CyberArk"]), platforms=["CyberArk"], dual_control_probability=0.5
+    )
     assert by_start(lenient)["MARKETING"].reach == pytest.approx(access * 0.5)
 
 

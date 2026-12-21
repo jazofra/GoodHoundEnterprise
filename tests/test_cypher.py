@@ -2,11 +2,33 @@ import pytest
 
 from goodhound_enterprise import cypher
 from goodhound_enterprise.config import Settings, load_settings
+from goodhound_enterprise.platforms import ACCOUNT_LINKS, BY_NAME
 
 
 @pytest.fixture
 def settings():
     return Settings()
+
+
+def people_queries(settings):
+    """Counting and linking accounts, for every platform that has them."""
+    queries = []
+    for link in ACCOUNT_LINKS:
+        source, target = BY_NAME[link.source].identity, BY_NAME[link.target].identity
+        queries += [
+            cypher.count_links(source, link.kinds, target),
+            cypher.accounts_of_target_people(settings, source, link.kinds, target, "x"),
+            cypher.people(settings, target, [f"NOT {cypher.linked_from(source, link.kinds)}"]),
+            cypher.people(
+                settings,
+                source,
+                [f"(NOT {cypher.linked_from(target, ['A'])} OR {cypher.linked_to(target, link.kinds)})"],
+                via=[*link.kinds, "MemberOf"],
+                min_hops=0,
+                objectids=[str(i) for i in range(250)],
+            ),
+        ]
+    return queries
 
 
 def all_queries(settings):
@@ -15,7 +37,12 @@ def all_queries(settings):
         cypher.list_start_nodes(settings, "Group", None),
         cypher.list_start_nodes(settings, "User", "S-1-5-21-1-2-3-1000"),
         cypher.shortest_paths_from(settings, "Group", "S-1-5-21-1-2-3-513"),
-        cypher.member_count(settings, "S-1-5-21-1-2-3-513"),
+        cypher.direct_rights(settings, "User", ["AdminTo"], None),
+        cypher.direct_rights(settings, "Okta_User", ["Okta_AppAdmin"], "00u1"),
+        cypher.first_hops(settings, "S-1-5-21-1-2-3-1000", "User", ["AdminTo"]),
+        cypher.has_nodes(["Okta_Organization"]),
+        cypher.has_nodes(["File", "Directory"], settings.target_label),
+        *people_queries(settings),
         cypher.unique_members(settings, ["A", "B"]),
         cypher.list_domains(),
         cypher.view_path([("A", "MemberOf", "B"), ("B", "AdminTo", "C")]),

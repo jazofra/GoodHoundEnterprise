@@ -13,7 +13,7 @@ with the BHE REST API as a fallback.
 
 It answers GoodHound's questions:
 
-- **Busiest paths.** Which non-Tier Zero groups put the most users within reach of Tier
+- **Busiest paths.** Which non-Tier Zero groups, teams and roles put the most people within reach of Tier
   Zero? Each start node gets its most likely path, a reach probability over all its
   visible paths, and a risk score. The risk is the expected share of users whose
   compromise reaches Tier Zero through that node.
@@ -46,15 +46,13 @@ ageing's varied about ×1.6 either way, or by what `calibrate` found) in which i
 better one. The trials run in memory; only scoring the next few links adds a handful of distinct-user
 counts. `--sensitivity-trials 0` turns it off.
 
-Paths that leave AD and come back can be included with `--opengraph CyberArk,MSSQL`. For example, an AD
-group synced into CyberArk retrieves the vaulted password of a Tier Zero admin. CyberArk dual control
-is modelled as a shared approval per safe that the attacker must also win. See
-[docs/RISK_MODEL.md](docs/RISK_MODEL.md#opengraph-extensions-cyberark-mssql).
-
-Hybrid paths through Entra ID are included with `--azure`: an AD group resets the password of a user
-synced to Entra ID, whose Entra ID group holds a Tier Zero role or can reset an AD admin's cloud
-password, which writeback carries back to AD. Start nodes stay AD, and Tier Zero includes Azure's. See
-[docs/RISK_MODEL.md](docs/RISK_MODEL.md#azure-and-entra-id-hybrid-paths).
+Attacks do not have to start in Active Directory. Every platform found in the tenant (AD, Entra ID, Okta,
+GitHub, CyberArk, SQL Server, and network shares) is traversed, and an attack can start on each one that has
+accounts. Someone with an AD, an Okta and a GitHub account is counted once. `--start-from AD` assumes the first
+foothold is an AD account, and `--platform AD` keeps the whole analysis inside AD.
+[docs/PLATFORMS.md](docs/PLATFORMS.md) has the start nodes, the probability of every relationship and where it comes
+from. CyberArk dual control is modelled as a shared approval per safe that the attacker must also win, see
+[docs/RISK_MODEL.md](docs/RISK_MODEL.md#dual-control-is-an-and-shared-per-safe).
 
 Correlated defences can be declared as shared controls (`[shared_controls.NAME]` in the TOML file): one
 event, tenant-wide or per host or account (`scope`), such as Credential Guard deciding every session
@@ -85,10 +83,10 @@ client in BloodHound. Its raw-Cypher fallback must end in `LIMIT` ≤ 100 and ca
 traversals at 10 hops, and it allows no writes. GoodHound's queries break all of
 those rules, so this tool runs many small, bounded queries instead:
 
-1. Page through every non-Tier Zero group (100 per query).
+1. Find the platforms in the tenant, and page through every non-Tier Zero group, team and role (100 per query).
 2. Run one bounded `allShortestPaths` query per group to `Tag_Tier_Zero`. The result
    is that group's attack graph, with a success probability on every relationship.
-3. Count enabled non-Tier Zero members (nested) per group.
+3. Count the enabled non-Tier Zero people (nested) behind each group, once each whatever accounts they have.
 4. Compute each group's most likely path, reach and risk. Then compute exposure with
    distinct-user counts, and the exposure each relationship's removal would cut.
 5. Record the run in SQLite and write the reports.
@@ -142,7 +140,8 @@ yourself and paste back the address the browser was redirected to. If
 auto-discovery picks the wrong Hunter tool, override it with `--cypher-tool`,
 `--cypher-arg` and `--tool-arg key=value`.
 
-Sample reports from the demo tenant are in [`examples/demo-report/`](examples/demo-report/).
+Sample reports from the demo tenant are in [`examples/demo-report/`](examples/demo-report/) (Active Directory only,
+`--platform AD`) and [`examples/cross-platform/`](examples/cross-platform/) (every platform).
 `python examples/make_demo_reports.py` regenerates them with a fixed clock, so the numbers do not drift.
 `1-baseline.*` is the first run. `2-after-fix.*` is a second run after removing Domain Users'
 RDP right. In the baseline, the two links behind that path top the weakest links at 15.98
@@ -153,6 +152,12 @@ fallback route. Its Rank Held is only 73%: FINANCE's ESC1 template is close behi
 two comes first depends on the calibration. The baseline's remediation plan saw this coming: its
 step 2 is SQL01's session at 9.73 points, although on its own it removes only 7.71, and four fixes
 take exposure to 0.
+
+The cross-platform pair shows what a search that starts in AD misses. From AD alone, 387 users are at risk and
+exposure is 47.47%. Starting anywhere, it is 426 people and 51.85%: 30 outside support agents with only an Okta account
+can reset an engineer whose Okta group is pushed into Server Admins, and five outside collaborators can read a leaked
+owner token on GitHub. Two of the five steps of that remediation plan (the Okta help desk role and the GitHub token) are
+not in the plan that starts from AD.
 
 ### SharpHound data: GOAD and a simulated estate
 
@@ -207,8 +212,8 @@ calibrated file layers on top of your configuration. See
 | `--db-skip`, `-sqlpath` | `--db-skip`, `--db` |
 | — | `--risk-model probability\|goodhound`, `--detection`, `--session-half-life`, `--sort probability` |
 | — | `--domain-sid`, `--max-hops` (≤10), `--target-label`, `--include-users`, `--reuse-suffixes`, `--no-stitch`, `--one-path-per-target`, `--no-reliable-search`, `--reliable-thresholds`, `--sensitivity-trials`, `--sensitivity-spread`, `--plan-candidates`, `--concurrency`, `--rate-limit` |
-| — | `--opengraph CyberArk,MSSQL` (also traverse OpenGraph extension edges), `--dual-control-probability` |
-| — | `--azure` (also traverse Azure / Entra ID: AZ* edges and AD ↔ Entra ID sync) |
+| — | `--platform NAME,NAME` (platforms to traverse besides AD; default: every one in the tenant), `--start-from NAME,NAME` (where attacks can start; default: anywhere) |
+| — | `--dual-control-probability` (CyberArk approvals) |
 | — | `--target-objectid` (who can reach one object, instead of Tier Zero) |
 | — | `--resume`, `--checkpoint`, `--no-checkpoint` (continue an interrupted run) |
 | — | `--backend sharphound --data PATH` (SharpHound output instead of a tenant) |
@@ -265,16 +270,18 @@ goodhound_enterprise/
   risk.py         attack graphs, path/reach probabilities, distinct-user exposure
   sensitivity.py  Rank Held: rankings re-checked under varied calibrations
   calibration.py  Beta-posterior probabilities from pentest / red-team results
+  platforms.py    AD, Entra ID, Okta, GitHub, CyberArk, SQL Server, shares: kinds, probabilities, accounts
+  people.py       counting people once across their accounts
   source.py       high-level graph questions → bounded Cypher, retries, rate limit
   cypher.py       query builders + assert_hunter_safe()
   graph.py        BloodHound unified-graph parsing, local cheapest-shortest path
   history.py      SQLite runs / paths / observations
   checkpoint.py   answers of the run in progress, for --resume
   report.py       stdout, md, csv, html, json
-  backends/       hunter (MCP + OAuth), rest (HMAC API token), demo (synthetic AD), sharphound (collector output)
+  backends/       hunter (MCP + OAuth), rest (HMAC API token), demo (synthetic tenant), sharphound (collector output)
   fleet/          gateway (agents' read-only tools), agent loop, orchestrator, prompts, plan report
 tests/            unit tests + fake Hunter server (in-process and over HTTP) + scripted fake model
-docs/FEASIBILITY.md, docs/RISK_MODEL.md, docs/FLEET.md
+docs/FEASIBILITY.md, docs/RISK_MODEL.md, docs/PLATFORMS.md, docs/FLEET.md
 ```
 
 Run the checks that CI runs (`.github/workflows/ci.yml`) with:

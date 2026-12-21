@@ -12,6 +12,7 @@ from typing import Any
 
 from .analysis import AnalysisResult
 from .config import CONTROL_SCOPE_TEXT
+from .platforms import platform
 
 FORMATS = ("stdout", "md", "csv", "html", "json")
 
@@ -31,6 +32,14 @@ def _target_name(r: AnalysisResult) -> str:
     return "Tier Zero" if r.settings.target_label == "Tag_Tier_Zero" else r.settings.target_label
 
 
+def _starts_text(r: AnalysisResult) -> str:
+    """The platforms an attack can start on, with the people who have an account there."""
+    if len(r.starts) < 2:
+        return ", ".join(platform(name).title for name in r.starts) or "Active Directory"
+    counts = ", ".join(f"{platform(name).title} {n}" for name, n in r.starts.items())
+    return f"{counts} (people with an account there; each person is counted once below)"
+
+
 def _summary(r: AnalysisResult) -> list[tuple[str, str]]:
     users = (
         "n/a"
@@ -44,13 +53,14 @@ def _summary(r: AnalysisResult) -> list[tuple[str, str]]:
         ("Risk model", r.settings.risk_model),
         *([("Target", f"{r.target.display} ({r.target.kind}, {r.target.objectid})")] if r.target else []),
         *(
-            [("Enabled users already in the target (not counted below)", str(r.target_members))]
+            [(f"Enabled {r.population} already in the target (not counted below)", str(r.target_members))]
             if r.target_members is not None
             else []
         ),
-        ("Enabled non-Tier Zero users", str(r.total_enabled_users)),
-        ("Non-Tier Zero users with a path", users),
-        ("% of enabled non-Tier Zero users with a path", f"{r.percentage_with_path}%"),
+        ("Attacks can start on", _starts_text(r)),
+        (f"Enabled non-Tier Zero {r.population}", str(r.total_enabled_users)),
+        (f"Non-Tier Zero {r.population} with a path", users),
+        (f"% of enabled non-Tier Zero {r.population} with a path", f"{r.percentage_with_path}%"),
     ]
     if _probability_model(r):
         exposure = "n/a" if r.exposure is None else f"{r.exposure}%{' (est.)' if r.exposure_is_estimate else ''}"
@@ -86,16 +96,28 @@ def _summary(r: AnalysisResult) -> list[tuple[str, str]]:
                     "the settings, not the tenant",
                 )
             )
-    if r.opengraph:
-        extensions = ", ".join(f"{p} ({len(k)} kinds)" for p, k in r.opengraph.items())
+    if r.accounts_only:
+        rows.append(
+            ("Accounts, not people", "The backend could not link accounts: someone with several counts several times")
+        )
+    if r.admin_accounts:
+        rows.append(
+            (
+                "Tier Zero people's accounts outside Tier Zero",
+                ", ".join(f"{p} {n}" for p, n in r.admin_accounts.items())
+                + ": the same person's main account is Tier Zero, these are not",
+            )
+        )
+    if r.unlisted_starts:
+        rows.append(("Start nodes the backend refused to list", ", ".join(r.unlisted_starts)))
+    if r.platforms:
+        extensions = ", ".join(f"{p} ({len(k)} kinds)" for p, k in r.platforms.items())
         if r.dual_control_platforms:
             extensions += (
                 f"; {r.dual_control_platforms} dual-control platforms "
                 f"(x{r.settings.dual_control_probability} per approval)"
             )
-        rows.append(("OpenGraph edges traversed", extensions))
-    if r.azure_kinds:
-        rows.append(("Azure / Entra ID edges traversed", f"{len(r.azure_kinds)} kinds"))
+        rows.append(("Platforms crossed besides AD", extensions))
     if _probability_model(r) and r.settings.shared_controls:
         controls = "; ".join(
             f"{name} ({', '.join(c['kinds'])}; {CONTROL_SCOPE_TEXT[c.get('scope', 'tenant')]}): {float(c['probability']):g}"
@@ -196,8 +218,8 @@ Column = tuple[str, bool, Callable[[Any], str]]
 def _busy_columns(r: AnalysisResult) -> list[Column]:
     cols: list[Column] = [
         ("Starting Node", False, lambda p: p.path.start.display),
-        ("Users", True, lambda p: str(p.members)),
-        ("% of Users", True, lambda p: f"{p.percentage}%"),
+        (r.population.capitalize(), True, lambda p: str(p.members)),
+        (f"% of {r.population.capitalize()}", True, lambda p: f"{p.percentage}%"),
         ("Hops", True, lambda p: str(p.path.length)),
     ]
     if _probability_model(r):
@@ -222,7 +244,7 @@ def _weak_columns(r: AnalysisResult) -> list[Column]:
     if _probability_model(r):
         cols: list[Column] = [
             ("Start Nodes", True, lambda w: str(w.paths)),
-            ("Users (distinct)", True, lambda w: str(w.users_exposed)),
+            (f"{r.population.capitalize()} (distinct)", True, lambda w: str(w.users_exposed)),
             ("Exposure Removed", True, lambda w: f"{w.risk_reduction:.2f} pts{'*' if w.estimate else ''}"),
         ]
         if any(w.rank_held is not None for w in r.weakest):
@@ -231,7 +253,7 @@ def _weak_columns(r: AnalysisResult) -> list[Column]:
     return [
         ("Paths", True, lambda w: str(w.paths)),
         ("% of Paths", True, lambda w: f"{w.percentage}%"),
-        ("Users Exposed (sum)", True, lambda w: str(w.users_exposed)),
+        (f"{r.population.capitalize()} Exposed (sum)", True, lambda w: str(w.users_exposed)),
         ("Suggested Action", False, lambda w: w.hint),
     ]
 
@@ -284,28 +306,34 @@ def _plan_note(r: AnalysisResult) -> str:
 def _risk_note(r: AnalysisResult) -> str:
     if _probability_model(r):
         return (
-            "Risk = reach probability x users in the starting node / all enabled non-Tier Zero users x 100: the "
-            f"expected % of users whose compromise reaches {_target_name(r)} through it. Reach = chance that at least one "
+            f"Risk = reach probability x {r.population} in the starting node / all enabled non-Tier Zero {r.population} "
+            f"x 100: the expected % of {r.population} whose compromise reaches {_target_name(r)} through it. Reach = chance that at least one "
             "visible path works; each hop's probability combines technique success, session freshness and a "
             f"{r.settings.per_action_detection:.0%} chance per attacker action of being caught. "
             "Path shown = the most likely one. See docs/RISK_MODEL.md."
         )
     return (
-        f"Risk = (1 - cost / {r.settings.max_path_cost}) x % of enabled non-Tier Zero users who are members "
+        f"Risk = (1 - cost / {r.settings.max_path_cost}) x % of enabled non-Tier Zero {r.population} who are members "
         "of the starting node (GoodHound's formula)."
     )
+
+
+def _one(r: AnalysisResult) -> str:
+    return "user" if r.population == "users" else "person"
 
 
 def _weak_note(r: AnalysisResult) -> str:
     if _probability_model(r):
         return (
             "Exposure removed = how far probability-weighted exposure drops if only this relationship is removed, "
-            "counting each user once, with every route they still have. Users = distinct users whose risk depends on it. "
+            f"counting each {_one(r)} once, with every route they still have. {r.population.capitalize()} = distinct "
+            f"{r.population} whose risk depends on it. "
             "* = estimate."
         )
     return (
-        "Ranked by the number of paths the relationship appears in (GoodHound). Users exposed sums the members of "
-        "each start group whose path uses it (users in several groups are counted more than once)."
+        "Ranked by the number of paths the relationship appears in (GoodHound). "
+        f"{r.population.capitalize()} exposed sums the members of each start group whose path uses it "
+        f"({r.population} in several groups are counted more than once)."
     )
 
 
@@ -379,7 +407,12 @@ def to_json(r: AnalysisResult) -> str:
     def path_dict(p) -> dict:
         return {
             "uid": p.path.uid,
-            "start": {"name": p.path.start.display, "objectid": p.path.start.objectid, "kind": p.start_label},
+            "start": {
+                "platform": p.platform,
+                "name": p.path.start.display,
+                "objectid": p.path.start.objectid,
+                "kind": p.start_label,
+            },
             "members": p.members,
             "percentage": p.percentage,
             "hops": p.path.length,
@@ -415,8 +448,11 @@ def to_json(r: AnalysisResult) -> str:
         "exposure": r.exposure,
         "exposure_is_estimate": r.exposure_is_estimate,
         "skipped_start_nodes": r.skipped_start_nodes,
-        "opengraph": r.opengraph,
-        "azure_kinds": r.azure_kinds,
+        "platforms": r.platforms,
+        "starts": r.starts,
+        "admin_accounts": r.admin_accounts,
+        "accounts_only": r.accounts_only,
+        "unlisted_starts": r.unlisted_starts,
         "dual_control_platforms": r.dual_control_platforms,
         "single_path_fallbacks": r.single_path_fallbacks,
         "possibly_truncated": r.possibly_truncated,
@@ -447,8 +483,8 @@ def to_json(r: AnalysisResult) -> str:
             "all_shortest_paths": r.settings.all_shortest_paths,
             "reuse_suffixes": r.settings.reuse_suffixes,
             "stitch": r.settings.stitch,
-            "opengraph": r.settings.opengraph,
-            "azure": r.settings.azure,
+            "platforms": r.settings.platforms,
+            "start_from": r.settings.start_from,
             "dual_control_probability": r.settings.dual_control_probability,
             "reliable_search": r.settings.reliable_search,
             "reliable_thresholds": r.settings.reliable_thresholds,
@@ -528,7 +564,10 @@ def to_html(r: AnalysisResult) -> str:
     kpi = []
     if _probability_model(r) and r.exposure is not None:
         kpi.append(
-            (f"{r.exposure}%", f"probability-weighted exposure (expected share of users who reach {_target_name(r)})")
+            (
+                f"{r.exposure}%",
+                f"probability-weighted exposure (expected share of {r.population} who reach {_target_name(r)})",
+            )
         )
     if r.plan:
         fixes = len(r.plan)
@@ -536,8 +575,11 @@ def to_html(r: AnalysisResult) -> str:
             (f"{r.plan[-1].exposure_after}%", f"exposure after the plan's {fixes} fix{'es' if fixes > 1 else ''}")
         )
     kpi += [
-        (str(r.users_with_path if r.users_with_path is not None else "n/a"), "non-Tier Zero users with a path"),
-        (f"{r.percentage_with_path}%", "of enabled non-Tier Zero users"),
+        (
+            str(r.users_with_path if r.users_with_path is not None else "n/a"),
+            f"non-Tier Zero {r.population} with a path",
+        ),
+        (f"{r.percentage_with_path}%", f"of enabled non-Tier Zero {r.population}"),
         (str(r.total_paths), "start nodes with a path"),
     ]
     if r.history and r.history.get("previous_run_at"):

@@ -103,10 +103,12 @@ On top of that:
   level (at most 25), and a few per link scored exactly (at most 60 for the ranking, and
   `plan_candidates` per plan step).
 
-The demo tenant (11 groups) takes 60 queries. A tenant with 5,000 groups needs about 10,000–15,000
+The AD demo tenant (10 groups) takes 54 queries. A tenant with 5,000 groups needs about 10,000–15,000
 small queries. At the default 10 queries/s that is about 17–25 minutes. That is fine for a weekly
 or nightly job but slow for interactive use. `--include-users` adds one
-first-hop query per enabled user, plus one per distinct neighbour.
+query per 100 rights that users hold themselves, plus one per distinct neighbour. With several
+platforms, every group, team and role counts towards `G`, and each people count becomes one query per
+platform that people are counted on (see [PLATFORMS.md](PLATFORMS.md)).
 
 ## Two ways to use Hunter, and why both
 
@@ -180,8 +182,11 @@ catalogue and the result of `bloodhound_status`.
    answer "shortest path from X to Tier Zero" and "member count of X"?
 7. **Edge kinds:** does the tenant reject relationship kinds it does not know?
    The default list contains only current BHE AD edges, and the TOML can trim
-   it. Opt-in kinds (`--opengraph`, `--azure`) come from the tenant's capability
-   catalog, so only kinds it knows are sent.
+   it. Kinds of other platforms (Entra ID, Okta, GitHub...) come from the tenant's
+   capability catalog, so only kinds it knows are sent.
+8. **Pattern conditions:** does the validator accept
+   `NOT ((r)<-[:Okta_UserSync]-(:User {enabled: true}))` in a `WHERE`? It is what counts a
+   person with several accounts once. If not, the run counts accounts and says so.
 
 ## Known limitations
 
@@ -194,8 +199,8 @@ catalogue and the result of `bloodhound_status`.
 - **Users are counted once.** Exposure and the exposure a link removes count distinct users, with
   each user's routes combined with the universal groups' (Domain Users). A user in two
   departments is counted at the better one only, which is a lower bound.
-- **Azure / Entra ID is opt-in.** `--azure` traverses AZ edges and the AD ↔ Entra ID
-  sync edges, with its own probability table; start nodes and exposure stay AD.
+- **Other platforms' probabilities are defaults.** Entra ID, Okta, GitHub, CyberArk, SQL Server and
+  ShareHound have their own tables ([PLATFORMS.md](PLATFORMS.md)), not yet checked on a live tenant.
 - **Long runs see dropped connections.** Multi-hour runs on large domains lose
   the streamable-HTTP session now and then. The Hunter backend reconnects with
   the cached tokens and retries the query, so a drop no longer aborts the run.
@@ -226,5 +231,5 @@ catalogue and the result of `bloodhound_status`.
 4. Enrich the weakest links with BHE finding IDs and remediation text through
    the typed tools, and add Explore links. The agent fleet ([FLEET.md](FLEET.md))
    does this through `call_bloodhound_tool` once the typed tools are known.
-5. Check the Azure probability table and Tier Zero roles against a hybrid tenant
-   (`--azure`).
+5. Check the probability tables, the account links and the Tier Zero roles of the other platforms
+   against a tenant that has them.

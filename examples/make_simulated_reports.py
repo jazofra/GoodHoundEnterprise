@@ -56,8 +56,8 @@ async def run(graph: DemoGraph, db: Path, stem: str, settings: Settings) -> None
 
 
 async def main() -> None:
-    probability = Settings(rate_limit=0)
-    goodhound = Settings(rate_limit=0, risk_model="goodhound")
+    probability = Settings(rate_limit=0, platforms=["AD"])
+    goodhound = Settings(rate_limit=0, platforms=["AD"], risk_model="goodhound")
     with tempfile.TemporaryDirectory() as tmp:
         await run(load_sharphound([DATA]), Path(tmp) / "goodhound.db", "1-baseline-goodhound", goodhound)
         db = Path(tmp) / "history.db"

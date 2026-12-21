@@ -7,6 +7,7 @@
 | Generated (UTC) | 2027-01-04 09:00 |
 | Domains | MERIDIAN.LOCAL |
 | Risk model | probability |
+| Attacks can start on | Active Directory |
 | Enabled non-Tier Zero users | 4637 |
 | Non-Tier Zero users with a path | 4637 |
 | % of enabled non-Tier Zero users with a path | 100.0% |
@@ -16,7 +17,7 @@
 | History | First run for this tenant: baseline recorded |
 | Start nodes also searched over reliable relationships | 11 (17 searches): their shortest paths use a relationship below a reliability tier (0.8 and 0.6), so longer paths over the kinds at or above it were looked for too |
 | Calibration sensitivity | 100 trials, the odds of each relationship kind, of not being detected and of an aged session still working multiplied by e^N(0, 0.5) (about x1.6 either way). Rank Held = share of trials in which an item keeps its rank or a better one |
-| Queries sent | 237 |
+| Queries sent | 235 |
 
 ## Busiest paths
 | # | Starting Node | Users | % of Users | Hops | Paths | Path Prob. | Reach Prob. | Risk | Rank Held | Path |

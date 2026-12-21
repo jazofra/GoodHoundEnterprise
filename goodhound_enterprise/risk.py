@@ -11,10 +11,11 @@ there:
   coin flip. Alternative paths raise it; a choke point shared by every path
   caps it. It is computed exactly (inclusion-exclusion over the paths) when
   there are few paths, and with a seeded Monte Carlo estimate otherwise.
-* **Exposure** = expected share of the enabled non-Tier Zero users whose
-  compromise leads to Tier Zero. Each user counts once, at the best reach
-  probability among the start groups they belong to, using distinct-user
-  counts from BloodHound (no double counting of nested or overlapping groups).
+* **Exposure** = expected share of the population (people with an enabled,
+  non-Tier Zero account) whose compromise leads to Tier Zero. Everyone counts
+  once, at the best reach probability among the start nodes any of their
+  accounts belongs to, using distinct counts from BloodHound (no double
+  counting of overlapping groups, or of accounts on several platforms).
 
 Only relationships the backend returned are visible: Hunter returns shortest
 paths (at most 10 hops per query), so longer alternatives are not counted and
@@ -34,8 +35,9 @@ from collections.abc import Awaitable, Callable, Iterable, KeysView, Mapping, Se
 from dataclasses import dataclass
 from datetime import datetime
 
-from .config import AGEING_FAMILY, DETECTION_FAMILY, DUAL_CONTROL_GATED_EDGES, Settings
+from .config import AGEING_FAMILY, DETECTION_FAMILY, Settings
 from .graph import AttackPath, Edge, Graph, Hop, Node
+from .platforms import DUAL_CONTROL_GATED_EDGES, same_step
 
 EdgeKey = tuple[str, str, str]  # (source objectid, kind, target objectid)
 
@@ -129,7 +131,11 @@ class AttackGraph:
         unique: dict[EdgeKey, GEdge] = {}
         for e in edges:
             if e.p_eff > 0 and e.src in nodes and e.dst in nodes:
-                unique.setdefault(e.key, e)
+                step = (e.src, same_step(e.kind), e.dst)
+                known = unique.get(step)
+                # Several kinds for one step are one chance: the most likely of them.
+                if known is None or (e.kind != known.kind and (e.p_eff, e.kind) > (known.p_eff, known.kind)):
+                    unique[step] = e
         out: dict[str, list[GEdge]] = {}
         for e in unique.values():
             out.setdefault(e.src, []).append(e)
@@ -662,12 +668,16 @@ class RiskContext:
 
     def approval_gate(self, edge: Edge, target: Node) -> tuple[str, float] | None:
         """Dual control is an AND: access to the account is not enough, someone else must approve
-        the release. Approvers are set per safe, so every account in one safe shares the event."""
-        if not (
-            edge.kind in DUAL_CONTROL_GATED_EDGES
-            and target.kind == "CyberArk_Account"
-            and self.requires_dual_control(target)
-        ):
+        the release. Approvers are set per safe, so every account in one safe shares the event.
+
+        CyberArkHound works out on each access permission whether it needs an approval
+        (``requiresApproval``): a member who may access without confirmation does not, and neither
+        does anyone in a safe without approvers. Where that is missing, the account's platform decides.
+        """
+        if edge.kind not in DUAL_CONTROL_GATED_EDGES or not target.is_a("CyberArk_Account"):
+            return None
+        stated = edge.properties.get("requiresApproval")
+        if not (stated if isinstance(stated, bool) else self.requires_dual_control(target)):
             return None
         instance = target.objectid.rsplit("-", 1)[-1].upper()
         safe = str(target.properties.get("safeName") or target.objectid).lower()
@@ -709,30 +719,27 @@ class RiskContext:
         return AttackGraph.from_graph(graph, start_objectid, self.gedge, self.settings.traversable_edges)
 
 
-CountUsers = Callable[[frozenset[str]], Awaitable[int | None]]
+#: People behind a set of start nodes, each once (see ``people.People.count``).
+CountPeople = Callable[[frozenset[str]], Awaitable[int | None]]
 
 
 async def distinct_exposure(
-    group_reach: Mapping[str, float],
-    user_reach: Mapping[str, float],
-    total_users: int,
-    count_users: CountUsers,
-    max_levels: int,
+    reach: Mapping[str, float], total: int, count_people: CountPeople, max_levels: int
 ) -> tuple[float | None, bool]:
-    """Expected % of users whose compromise reaches Tier Zero (each user once, at their best group's
-    reach: the member reach, with the universal groups' routes, when the caller passes that).
+    """Expected % of people whose compromise reaches Tier Zero (each person once, at the best reach of
+    the start nodes they are in: the member reach, with the universal groups' routes, when the caller
+    passes that).
 
-    Uses E = sum over levels L of |users with best probability >= L| x (L - next level), with one
-    distinct-user count per level. Returns (exposure %, is_estimate); None when counting failed.
-    Direct user start nodes are added on top of the group counts (they may overlap: estimate).
+    Uses E = sum over levels L of |people with best probability >= L| x (L - next level), with one
+    distinct count per level. Returns (exposure %, is_estimate); None when counting failed.
     """
-    if total_users <= 0:
+    if total <= 0:
         return 0.0, False
-    values = [p for p in (*group_reach.values(), *user_reach.values()) if p > 0]
+    values = [p for p in reach.values() if p > 0]
     if not values:
         return 0.0, False
     levels = sorted({round(p, 4) for p in values}, reverse=True)
-    estimate = bool(user_reach)
+    estimate = False
 
     def q(p: float) -> float:
         return round(p, 4)
@@ -744,11 +751,9 @@ async def distinct_exposure(
         estimate = True
     acc = 0.0
     for i, level in enumerate(levels):
-        groups = frozenset(g for g, p in group_reach.items() if q(p) >= level)
-        n = await count_users(groups) if groups else 0
+        n = await count_people(frozenset(oid for oid, p in reach.items() if q(p) >= level))
         if n is None:
             return None, True
-        n += sum(1 for p in user_reach.values() if q(p) >= level)
         nxt = levels[i + 1] if i + 1 < len(levels) else 0.0
-        acc += min(n, total_users) * (level - nxt)
-    return 100.0 * acc / total_users, estimate
+        acc += min(n, total) * (level - nxt)
+    return 100.0 * acc / total, estimate

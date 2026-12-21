@@ -6,6 +6,7 @@
     "Generated (UTC)": "2027-01-04 09:00",
     "Domains": "MERIDIAN.LOCAL",
     "Risk model": "probability",
+    "Attacks can start on": "Active Directory",
     "Enabled non-Tier Zero users": "4637",
     "Non-Tier Zero users with a path": "4637",
     "% of enabled non-Tier Zero users with a path": "100.0%",
@@ -15,14 +16,19 @@
     "History": "First run for this tenant: baseline recorded",
     "Start nodes also searched over reliable relationships": "11 (17 searches): their shortest paths use a relationship below a reliability tier (0.8 and 0.6), so longer paths over the kinds at or above it were looked for too",
     "Calibration sensitivity": "100 trials, the odds of each relationship kind, of not being detected and of an aged session still working multiplied by e^N(0, 0.5) (about x1.6 either way). Rank Held = share of trials in which an item keeps its rank or a better one",
-    "Queries sent": "237"
+    "Queries sent": "235"
   },
   "risk_model": "probability",
   "exposure": 35.54,
   "exposure_is_estimate": false,
   "skipped_start_nodes": [],
-  "opengraph": {},
-  "azure_kinds": [],
+  "platforms": {},
+  "starts": {
+    "AD": 4637
+  },
+  "admin_accounts": {},
+  "accounts_only": false,
+  "unlisted_starts": [],
   "dual_control_platforms": 0,
   "single_path_fallbacks": [],
   "possibly_truncated": [],
@@ -39,7 +45,7 @@
     "spread": 0.5,
     "spread_per_kind": {}
   },
-  "settings_fingerprint": "02ce9eb1983cb1ba",
+  "settings_fingerprint": "8e57b104637a4661",
   "settings": {
     "target_label": "Tag_Tier_Zero",
     "target_objectid": null,
@@ -51,8 +57,10 @@
     "all_shortest_paths": true,
     "reuse_suffixes": false,
     "stitch": true,
-    "opengraph": [],
-    "azure": false,
+    "platforms": [
+      "AD"
+    ],
+    "start_from": [],
     "dual_control_probability": 0.25,
     "reliable_search": true,
     "reliable_thresholds": [
@@ -66,6 +74,7 @@
     {
       "uid": "70a5e87839e852f5360e33d4825fced4",
       "start": {
+        "platform": "AD",
         "name": "DOMAIN USERS@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-513",
         "kind": "Group"
@@ -138,6 +147,7 @@
     {
       "uid": "7e9d01603baca1d3e9074228f8a282de",
       "start": {
+        "platform": "AD",
         "name": "ENGINEERING@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1116",
         "kind": "Group"
@@ -186,6 +196,7 @@
     {
       "uid": "23b26bd07c283ede35db10efa18023b0",
       "start": {
+        "platform": "AD",
         "name": "CONTRACTORS@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1117",
         "kind": "Group"
@@ -242,6 +253,7 @@
     {
       "uid": "bde98b8f69276ddc5d35183939be0518",
       "start": {
+        "platform": "AD",
         "name": "SERVICE DESK@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1121",
         "kind": "Group"
@@ -290,6 +302,7 @@
     {
       "uid": "24523e2085a90461e8ff84ad4af466d1",
       "start": {
+        "platform": "AD",
         "name": "SERVER ADMINS@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1123",
         "kind": "Group"
@@ -330,6 +343,7 @@
     {
       "uid": "d27f816f96151acd949d618ba1098805",
       "start": {
+        "platform": "AD",
         "name": "FINANCE AP@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1145",
         "kind": "Group"
@@ -362,6 +376,7 @@
     {
       "uid": "c92e2cb46337a0ec73c7891b9dfc14ad",
       "start": {
+        "platform": "AD",
         "name": "IT OPERATIONS@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1122",
         "kind": "Group"
@@ -402,6 +417,7 @@
     {
       "uid": "38c344ffd9e01d02d345ee2bad62527b",
       "start": {
+        "platform": "AD",
         "name": "APP SUPPORT@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1124",
         "kind": "Group"
@@ -664,6 +680,7 @@
     {
       "uid": "70a5e87839e852f5360e33d4825fced4",
       "start": {
+        "platform": "AD",
         "name": "DOMAIN USERS@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-513",
         "kind": "Group"
@@ -736,6 +753,7 @@
     {
       "uid": "7e9d01603baca1d3e9074228f8a282de",
       "start": {
+        "platform": "AD",
         "name": "ENGINEERING@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1116",
         "kind": "Group"
@@ -784,6 +802,7 @@
     {
       "uid": "23b26bd07c283ede35db10efa18023b0",
       "start": {
+        "platform": "AD",
         "name": "CONTRACTORS@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1117",
         "kind": "Group"
@@ -840,6 +859,7 @@
     {
       "uid": "bde98b8f69276ddc5d35183939be0518",
       "start": {
+        "platform": "AD",
         "name": "SERVICE DESK@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1121",
         "kind": "Group"
@@ -888,6 +908,7 @@
     {
       "uid": "24523e2085a90461e8ff84ad4af466d1",
       "start": {
+        "platform": "AD",
         "name": "SERVER ADMINS@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1123",
         "kind": "Group"
@@ -928,6 +949,7 @@
     {
       "uid": "d27f816f96151acd949d618ba1098805",
       "start": {
+        "platform": "AD",
         "name": "FINANCE AP@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1145",
         "kind": "Group"
@@ -960,6 +982,7 @@
     {
       "uid": "c92e2cb46337a0ec73c7891b9dfc14ad",
       "start": {
+        "platform": "AD",
         "name": "IT OPERATIONS@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1122",
         "kind": "Group"
@@ -1000,6 +1023,7 @@
     {
       "uid": "38c344ffd9e01d02d345ee2bad62527b",
       "start": {
+        "platform": "AD",
         "name": "APP SUPPORT@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1124",
         "kind": "Group"
@@ -1040,6 +1064,7 @@
     {
       "uid": "76c941d8125a8f684241fc07a8e43fd1",
       "start": {
+        "platform": "AD",
         "name": "NETWORK TEAM@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1127",
         "kind": "Group"
@@ -1080,6 +1105,7 @@
     {
       "uid": "31f01c63e0c2a70ada1029c6e3242e42",
       "start": {
+        "platform": "AD",
         "name": "DBA TEAM@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1125",
         "kind": "Group"
@@ -1120,6 +1146,7 @@
     {
       "uid": "37bf36820e7e80377f3323ba370a6118",
       "start": {
+        "platform": "AD",
         "name": "CITRIX ADMINS@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-1126",
         "kind": "Group"
@@ -1160,6 +1187,7 @@
     {
       "uid": "23310975bdadc7db9184e3d5e35ca9f2",
       "start": {
+        "platform": "AD",
         "name": "BACKUP OPERATORS T1@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-6612",
         "kind": "Group"
@@ -1192,6 +1220,7 @@
     {
       "uid": "1ddaa35f26f8fdd41ec9201136641875",
       "start": {
+        "platform": "AD",
         "name": "BUILD ADMINS@MERIDIAN.LOCAL",
         "objectid": "S-1-5-21-2701355172-3120947018-1736470027-6610",
         "kind": "Group"

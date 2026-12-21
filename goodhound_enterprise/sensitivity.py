@@ -19,12 +19,12 @@ Everything is recomputed from the attack graphs in memory, with no queries:
 * **Busiest paths** (``--sort risk`` only): risk is recomputed from the shifted reach. Exact graphs are
   recomputed; Monte Carlo graphs reweight their samples (``AttackGraph.shifted_reach``). Start nodes
   that could not overtake an item even at reach 1 are skipped.
-* **Weakest links**: the exposure a link removes is counted with distinct users, which takes queries
+* **Weakest links**: the exposure a link removes is counted with distinct people, which takes queries
   for each new calibration. A trial instead rescales each link's exact baseline score by how much a
   group-level estimate of it changes in that trial. The estimate sums, over the start nodes whose
   exposure view (their routes together with the universal groups', see ``risk.Combined``) holds the
-  link, the reach their members lose, plus what the users with only the universal groups' routes
-  (``floor_users``, counted once at the baseline) lose. The links compared are the ``2 x results``
+  link, the reach their members lose, plus what the people with only the universal groups' routes
+  (``floor_people``, counted once at the baseline) lose. The links compared are the ``2 x results``
   scored exactly, so a link outside them never overtakes.
 """
 
@@ -42,6 +42,8 @@ if TYPE_CHECKING:
     from .analysis import PathResult, WeakLink
 
 Shift = Mapping[str, float]
+#: Platform -> its universal groups, and the people there with no other routes.
+Everyone = Mapping[str, tuple[Sequence["PathResult"], int]]
 
 
 def trial_shifts(
@@ -99,26 +101,31 @@ class _Trial:
     def floor(self, universal: Sequence[PathResult], without: EdgeKey | None = None) -> float:
         return max((self.exposed(r, without) for r in universal), default=0.0)
 
-    def link_loss(
-        self, key: EdgeKey, affected: Sequence[PathResult], universal: Sequence[PathResult], floor_users: int
-    ) -> float:
-        """Users x reach lost when ``key`` is removed: members of the start nodes whose exposure view
-        holds it (each at most down to the universal groups' reach), and the users with nothing else."""
-        before, after = self.floor(universal), self.floor(universal, key)
-        loss = floor_users * (before - after)
+    def link_loss(self, key: EdgeKey, affected: Sequence[PathResult], everyone: Everyone) -> float:
+        """People x reach lost when ``key`` is removed: members of the start nodes whose exposure view
+        holds it (each at most down to their platform's universal reach), and the people with nothing else."""
+        before = {name: self.floor(rows) for name, (rows, _) in everyone.items()}
+        after = {name: self.floor(rows, key) for name, (rows, _) in everyone.items()}
+        loss = sum(people * (before[name] - after[name]) for name, (_, people) in everyone.items())
         for r in affected:
-            loss += r.members * (max(before, self.exposed(r)) - max(after, self.exposed(r, key)))
+            low, high = after.get(r.platform, 0.0), before.get(r.platform, 0.0)
+            loss += r.members * (max(high, self.exposed(r)) - max(low, self.exposed(r, key)))
         return loss
 
 
-#: A group with at least this share of all users counts as universal (Domain Users and the like): its
-#: routes are combined with every start node's for exposure (see ``risk.Combined``). Users outside it
-#: are credited with its routes too, so the share is kept high.
+#: A group with at least this share of everyone on its platform counts as universal (Domain Users, Okta's
+#: Everyone): its routes are combined with every start node's there for exposure (see ``risk.Combined``).
+#: People outside it are credited with its routes too, so the share is kept high.
 UNIVERSAL_SHARE = 0.99
 
 
-def universal_groups(rows: Sequence[PathResult], total_users: int) -> list[PathResult]:
-    return [r for r in rows if r.start_label == "Group" and r.members >= UNIVERSAL_SHARE * total_users]
+def universal_groups(rows: Sequence[PathResult], holders: Mapping[str, int]) -> dict[str, list[PathResult]]:
+    """Platform -> its universal groups. ``holders``: people with an account on each platform."""
+    found: dict[str, list[PathResult]] = {}
+    for r in rows:
+        if not r.is_account and r.members >= UNIVERSAL_SHARE * holders.get(r.platform, 0) > 0:
+            found.setdefault(r.platform, []).append(r)
+    return found
 
 
 def rank_stability(
@@ -129,11 +136,12 @@ def rank_stability(
     settings: Settings,
     total_users: int,
     sort: str = "risk",
-    floor_users: int = 0,
+    universal: Mapping[str, Sequence[PathResult]] | None = None,
+    floor_people: Mapping[str, int] | None = None,
 ) -> None:
     """Set ``rank_held`` (0-100) on the shown busiest paths and weakest links.
 
-    ``floor_users``: users with no routes but the universal groups' (see ``universal_groups``).
+    ``floor_people``: people on each platform with no routes but its ``universal`` groups'.
     """
     trials = settings.sensitivity_trials
     if trials <= 0 or total_users <= 0:
@@ -164,19 +172,19 @@ def rank_stability(
     pool = list({_key(w): w for w in [*weakest, *candidates]}.values())
     if not weakest or not pool:
         return
-    universal = universal_groups(rows, total_users)
+    floor_people = floor_people or {}
+    everyone = {name: (found, floor_people.get(name, 0)) for name, found in (universal or {}).items()}
+    shared = {id(r) for found, _ in everyone.values() for r in found}
     keys = {id(r): view.keys for r in rows if (view := r.exposure_view) is not None}
-    affected = {_key(w): [r for r in rows if _key(w) in keys.get(id(r), ()) and r not in universal] for w in pool}
+    affected = {_key(w): [r for r in rows if _key(w) in keys.get(id(r), ()) and id(r) not in shared] for w in pool}
     baseline = _Trial(settings, {})
     ratio = {}
     for w in pool:
-        loss = baseline.link_loss(_key(w), affected[_key(w)], universal, floor_users)
+        loss = baseline.link_loss(_key(w), affected[_key(w)], everyone)
         ratio[_key(w)] = (w.risk_reduction or 0.0) / loss if loss > 0 else 0.0
     held = [0] * len(weakest)
     for trial in trials_run:
-        score = {
-            key: round(ratio[key] * trial.link_loss(key, affected[key], universal, floor_users), 2) for key in ratio
-        }
+        score = {key: round(ratio[key] * trial.link_loss(key, affected[key], everyone), 2) for key in ratio}
         for rank, link in enumerate(weakest, 1):
             mine = score[_key(link)]
             ahead = sum(1 for key, s in score.items() if key != _key(link) and s > mine)

@@ -138,7 +138,7 @@ def test_validation(tmp_path):
     # OpenGraph kinds are resolved at run time: allowed once their extension is on, with their defaults.
     def pam(q):
         controls = {"pam": {"kinds": ["CyberArk_HasAccessTo"], "probability": q}}
-        return Settings(opengraph=["CyberArk"], shared_controls=controls)
+        return Settings(platforms=["CyberArk"], shared_controls=controls)
 
     assert pam(0.9).shared_control("CyberArk_HasAccessTo") == SharedControl("pam", 0.9, "tenant")
     with pytest.raises(ValueError, match="technique probability 0.9"):

@@ -192,12 +192,12 @@ async def test_distinct_exposure_matches_per_user_brute_force():
     async def count_users(groups):
         return len(set().union(*(membership[g] for g in groups)))
 
-    exposure, estimate = await distinct_exposure(reach, {}, len(users), count_users, 25)
+    exposure, estimate = await distinct_exposure(reach, len(users), count_users, 25)
     expected = 100 * sum(max(reach[g] for g in membership if u in membership[g]) for u in users) / len(users)
     assert exposure == pytest.approx(expected, abs=1e-6) and not estimate
 
     # Too many distinct levels: coarsened to a grid, a lower bound flagged as an estimate.
-    coarse, est = await distinct_exposure(reach, {}, len(users), count_users, 2)
+    coarse, est = await distinct_exposure(reach, len(users), count_users, 2)
     assert est and coarse <= expected
 
 
@@ -205,9 +205,9 @@ async def test_distinct_exposure_failure_and_empty_cases():
     async def broken(_groups):
         return None
 
-    assert await distinct_exposure({"g": 0.5}, {}, 10, broken, 25) == (None, True)
-    assert await distinct_exposure({}, {}, 10, broken, 25) == (0.0, False)
-    assert await distinct_exposure({"g": 0.5}, {}, 0, broken, 25) == (0.0, False)
+    assert await distinct_exposure({"g": 0.5}, 10, broken, 25) == (None, True)
+    assert await distinct_exposure({}, 10, broken, 25) == (0.0, False)
+    assert await distinct_exposure({"g": 0.5}, 0, broken, 25) == (0.0, False)
 
 
 def _approval_graph(same_safe: bool) -> AttackGraph:

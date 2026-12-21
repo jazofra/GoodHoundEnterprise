@@ -76,7 +76,7 @@ targeted probability for any target kind, reaches the threshold.
   would remove 4.5 points, not the 16.5 promised. With it, the tool reports 83.9% and ranks the
   detour's GenericAll first (43.9 points), which is what removing a link over every path confirms.
 - **Cost.** One query per tier and start node whose shortest paths fall below it: 9 queries for 8 of
-  the demo's 11 groups (only Domain Users' RDP path is below 0.6). Start nodes whose paths are all
+  the AD demo's 10 groups (only Domain Users' RDP path is below 0.6). Start nodes whose paths are all
   reliable, or that have no path, need none, and tiers that would allow the same kinds run once.
 - **Failures.** If the second query fails, the start node keeps its shortest paths and the report counts
   it under "Reliable-relationship searches that failed". If the backend rejects it, it is turned off for
@@ -248,7 +248,7 @@ and writes the result as a TOML file to layer on top of your configuration
   `[targeted_edge_probability]`, e.g. `GenericAll->Domain`). Repeated rows add up.
 - **Detection is separate.** Count an action the SOC detected and stopped as an attempt of the
   pseudo-kind `per_action_detection` (successes = detected), not as a failure of the technique.
-- **Checks.** Unknown kinds (typos), structural kinds and OpenGraph kinds whose extension is not enabled
+- **Checks.** Unknown kinds (typos), structural kinds and kinds of a platform the configuration leaves out
   are refused. If a calibrated value conflicts with the configuration, for example a probability above
   its shared control's, the command fails rather than writing a file the next run would reject.
 - **The spread.** The posterior's uncertainty is also written to `[probability_spread]`, as the
@@ -301,27 +301,33 @@ Limits:
 - **Unverified on a live tenant.** The query uses `shortestPath` to a `Group` label with a `WHERE`
   clause. If the backend rejects it, the run continues without stitching and the report says so.
 
-## OpenGraph extensions (CyberArk, MSSQL)
+## Other platforms (Entra ID, Okta, GitHub, CyberArk, SQL Server, shares)
 
-AD paths often continue through other systems. An AD group is synced into a CyberArk group, that group
-can retrieve a vaulted password, and the vaulted account *is* a Tier Zero AD user. With
-`--opengraph CyberArk,MSSQL` (or `opengraph = ["CyberArk", "MSSQL"]` in the TOML) those relationships
-are traversed too.
+Attack paths do not stop at AD, and do not all start there. An outside support agent with nothing but an Okta
+account can reset an engineer who is in an Okta group that is pushed into an AD admin group. Every platform found
+in the tenant is therefore traversed, and an attack can start on each one that has accounts.
+[PLATFORMS.md](PLATFORMS.md) has the options, the start nodes, how people with several accounts are counted once, and
+every probability.
 
-- **Which kinds.** The tool reads the tenant's Hunter capability catalog (`hunter://graph/capabilities`)
-  and adds every relationship kind marked traversable whose name starts with the prefix (`CyberArk_`,
-  `MSSQL_`, or any other extension). Hunter rejects queries that name kinds it does not know, so kinds
-  are never guessed. Backends without the catalog fall back to the built-in tables.
-- **Probabilities.** Identity links are structural, with probability 1 and no detection: `SyncsToUser`,
-  `SyncsToGroup`, `SyncsToADUser`, `MemberOf`, `Contains` and `MSSQL_HasLogin`. Retrieving a vaulted
-  password (`CyberArk_HasAccessTo`) is 0.9, and granting yourself access (`CyberArk_CanGrantAccessTo`) is
-  0.8. The full table is `OPENGRAPH_EDGE_PROBABILITY` in `config.py`, and `[edge_probability]` overrides
-  it. Kinds without a default use `default_probability`.
+The model is the same everywhere:
+
+- **Population.** `users` in the formulas above means people: everyone with an active account outside Tier Zero on a
+  platform an attack may start on, each once. With `--start-from AD` (or in an AD-only tenant) that is the enabled AD users.
+- **Universal groups** are found per platform: Okta's Everyone adds its routes to every other Okta start node, as Domain
+  Users does in AD.
+- **Structural kinds** (membership, containment, role assignment, "is the same account") cost nothing and cannot be
+  detected. Every other kind is an attacker action.
+- **One step is one chance.** Two collectors can record the same sign-in, and ShareHound records one access as several
+  permissions. Between the same two objects those count as the most likely of them, not as independent alternatives.
+- **Shortest paths.** A route through another platform is only seen when it is as short as the shortest path to the same
+  target, or when a reliable search tier finds it (above).
 
 ### Dual control is an AND, shared per safe
 
-When an account's CyberArk platform has `requireDualControlPasswordAccessApproval`, access alone does
-not release the password: someone else must approve it. The attacker therefore also needs an approver,
+When an access permission needs an approval, access alone does not release the password: someone else must
+approve it. CyberArkHound states that per permission (`requiresApproval`: a member who may access without
+confirmation needs none). Where it does not, the account's platform decides
+(`requireDualControlPasswordAccessApproval`). The attacker therefore also needs an approver,
 by compromising one or by talking one into approving. That chance is `dual_control_probability`
 (default 0.25, `--dual-control-probability`).
 
@@ -337,30 +343,6 @@ The gate applies to `CyberArk_HasAccessTo`, `CyberArk_CanGrantAccessTo` and `Cyb
 a dual-control account. CCP retrieval by applications (`CyberArk_CanRetrieveViaCCP`) is not gated,
 because dual control does not apply to it. The approver is not traced as a separate path: if the
 attacker already controls an approver, the real chance is higher than modelled.
-
-## Azure and Entra ID (hybrid paths)
-
-Many AD paths to Tier Zero run through Entra ID. An AD group can reset the password of a user that is
-synced to Entra ID; that user's Entra ID group is eligible for a Tier Zero role, or can reset the cloud
-password of an AD admin, which password writeback carries back to AD. With `--azure` (or `azure = true`)
-those relationships are traversed: every `AZ*` kind, plus `SyncedToEntraUser` (AD user → Entra ID user)
-and `SyncedToADUser` (Entra ID user → AD user).
-
-- **Which kinds.** As for OpenGraph: the traversable kinds in the tenant's capability catalog, or,
-  without one, the built-in table (`AZURE_EDGE_PROBABILITY` in `config.py`, BloodHound's Azure pathfinding
-  kinds). Non-traversable kinds such as `AZScopedTo` are left out.
-- **Start nodes and targets.** Start nodes stay AD groups (and users with `--include-users`), and
-  exposure counts AD users. The targets are every Tier Zero node, so Entra ID roles such as Global
-  Administrator, and the tenant, count as Tier Zero next to AD's.
-- **Probabilities.** Membership, containment and role assignment are structural (`AZMemberOf`,
-  `AZContains`, `AZHasRole`, `AZRunsAs`). `SyncedToEntraUser` is 0.7: the new password syncs, but MFA or
-  Conditional Access may block the sign-in. `SyncedToADUser` is 0.8: it needs password writeback.
-  `AZRoleEligible` is 0.7, because PIM activation may need approval, MFA or a justification. Roles and
-  permissions over the tenant or its principals are 0.8 to 0.95, and Azure resource roles 0.8 to 0.9.
-  `[edge_probability]` overrides any of them, and `calibrate` accepts them once Azure is traversed.
-- **Shortest paths.** A route through Entra ID is only seen when it is as short as the shortest path to
-  the same target, or when a reliable search tier finds it (above). A writeback route to an admin that
-  the start node already reaches more directly in AD is not counted.
 
 ## Shared controls (correlated defences)
 
@@ -403,7 +385,7 @@ routes through the same one are correlated.
   than all of it. `q` equal to the technique probability means all of that relationship's uncertainty is
   the control (fully correlated). `q = 1` turns the control off.
 - **Rules.** A kind can be in one control only. Structural kinds (MemberOf, Contains, GPLink) cannot be
-  controlled. OpenGraph kinds are accepted once their extension is enabled.
+  controlled. Another platform's kinds are accepted when the configuration can traverse it.
 - **Paths.** A path through two hops of one control wins it once, so its probability is shown with the
   control counted once. The most likely path is still chosen hop by hop.
 - **Sensitivity.** Each control is varied as a family of its own in the Rank Held trials, whatever its
@@ -435,8 +417,9 @@ target's current members are reported separately and are not start nodes.
   their groups: that group's routes with the universal groups'. A user in two departments is counted at
   the better one; combining both would push it slightly higher, so this too is a lower bound. The less
   than 1% of users outside a universal group are credited with its routes.
-- **User start nodes are estimates.** With `--include-users`, user rows are added on top of the
-  group-based counts and may overlap them, so exposure is then flagged as an estimate.
+- **Accounts as start nodes.** Rights that accounts hold themselves are always searched on Okta, GitHub, CyberArk and SQL
+  Server, and with `--include-users` in AD and Entra ID. Their holders are counted together with the groups', so nobody
+  counts twice. Above 2,000 such accounts they are added on top instead, and exposure is flagged as an estimate.
 - **Sampling error.** Monte Carlo reach (start nodes with more than 12 visible paths) carries about
   ±1.5 points of sampling error at the default 4,000 samples, but it is deterministic between runs.
 - **Comparing runs.** Exposure is comparable between runs only with the same settings. History stores
@@ -448,9 +431,10 @@ target's current members are reported separately and are not start nodes.
   only when its start node has no path left, and "new" only when its start node had none before.
 - **Query cost.** The model adds queries: one reliable-relationship search per tier and start node whose
   shortest paths fall below it, one distinct-user count per reach level, plus a few per scored link.
-  The demo tenant's sample report needs 69 queries instead of the GoodHound model's 26: 9 of them are
-  reliable-relationship searches, 3 score the extra links for Rank Held, 1 is for the remediation plan,
-  and 2 are for stitching (in both). On a real tenant the reliable searches can add up to two queries per
+  The demo tenant's sample report needs 54 queries instead of the GoodHound model's 24: 9 of them are
+  reliable-relationship searches and 3 score the extra links for Rank Held. One is for stitching (in both).
+  Looking for the other platforms adds 6. With all of them in the demo tenant a run takes 269, of which 176 count
+  people: one query per platform that people are counted on, instead of one in all. On a real tenant the reliable searches can add up to two queries per
   group with a path; the counts add tens to a few hundred. The plan scores at most
   (`--results` − 1) × `plan_candidates` links: on a dense synthetic tenant with 250 groups that added
   about 360 counts; `--plan-candidates 0` turns it off.

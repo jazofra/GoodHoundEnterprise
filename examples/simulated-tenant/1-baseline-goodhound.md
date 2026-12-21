@@ -7,6 +7,7 @@
 | Generated (UTC) | 2027-01-04 09:00 |
 | Domains | MERIDIAN.LOCAL |
 | Risk model | goodhound |
+| Attacks can start on | Active Directory |
 | Enabled non-Tier Zero users | 4637 |
 | Non-Tier Zero users with a path | 4637 |
 | % of enabled non-Tier Zero users with a path | 100.0% |

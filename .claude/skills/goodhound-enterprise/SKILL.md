@@ -20,6 +20,9 @@ the remediation plan and the follow-up investigation, not re-counting:
 goodhound-enterprise run --url "$BHE_URL" -o json -o html -d ghe-reports
 ```
 
+Every platform in the tenant is included, and attacks can start on any of them. If the user says attacks start in
+AD, add `--start-from AD`; if they only want AD, `--platform AD`.
+
 Then read the newest `ghe-reports/*_GoodHoundEnterprise.json`. Only do the steps
 below by hand when the CLI is unavailable or the user wants an interactive dig.
 
@@ -64,10 +67,16 @@ HasSession, AdminTo, CanRDP, CanPSRemote, ExecuteDCOM, SQLAdmin, GenericAll,
 GenericWrite, WriteDacl, WriteOwner, Owns, AllExtendedRights, AddMember, AddSelf,
 ForceChangePassword, ReadLAPSPassword, ReadGMSAPassword, AllowedToDelegate,
 AllowedToAct, AddAllowedToAct, HasSIDHistory, WriteSPN, AddKeyCredentialLink,
-DCSync, Contains, GPLink, and the ADCS ESC edges. In a hybrid tenant, when the user
-asks about Entra ID, add SyncedToEntraUser, SyncedToADUser and the traversable AZ*
-edges (AZMemberOf, AZHasRole, AZRoleEligible, AZResetPassword, AZAddSecret, AZOwns,
-AZOwner, ...); only name kinds the tenant knows, or the query is rejected.
+DCSync, Contains, GPLink, and the ADCS ESC edges. Add the traversable kinds of every
+other platform in the tenant: SyncedToEntraUser, SyncedToADUser and AZ* (Entra ID),
+Okta_*, GH_* (GitHub), CyberArk_*, MSSQL_*. Only name kinds the tenant knows, or the
+query is rejected.
+
+**Other platforms are start points too.** Unless the user says attacks start in AD, also page through
+Okta_Group, AZGroup, AZRole, GH_Team, GH_OrgRole and CyberArk_Group, and the accounts there that hold rights
+themselves (Okta_User, GH_User, CyberArk_User, MSSQL_Login with a password of its own). The population is then people:
+count someone with accounts on several platforms once (Okta_UserSync, Okta_OutboundSSO, SyncedToEntraUser,
+CyberArk_SyncsToUser and GH_SyncedTo join accounts). By hand this is error-prone: prefer the CLI.
 
 ```cypher
 MATCH p=allShortestPaths((s:Group {objectid: '<sid>'})-[:MemberOf|AdminTo|HasSession|...*1..10]->(t:Tag_Tier_Zero)) RETURN p LIMIT 100
@@ -93,6 +102,8 @@ probability:
 - CanRDP, CanPSRemote, ExecuteDCOM: 0.4, because a non-admin still needs local privilege escalation.
 - Entra ID: AZMemberOf and AZHasRole 1.0; SyncedToEntraUser 0.7 (MFA may block the sign-in);
   SyncedToADUser 0.8 (needs password writeback); AZRoleEligible 0.7 (PIM); other roles 0.8–0.95.
+- Okta, GitHub, CyberArk, SQL Server and shares: the tables in `docs/PLATFORMS.md`. Memberships, roles and
+  "is the same account" links are 1.0; most administrator rights 0.8–0.95; account links that can meet MFA 0.7–0.85.
 
 Multiply every non-structural hop by 0.95, the chance the action is not detected.
 
