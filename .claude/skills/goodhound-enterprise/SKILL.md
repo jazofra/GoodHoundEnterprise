@@ -29,7 +29,9 @@ below by hand when the CLI is unavailable or the user wants an interactive dig.
 ## 1. Check the connection and data quality
 
 1. Call `bloodhound_status`. If it fails with 401, the user must re-approve the
-   connection (BloodHound > Hunter MCP > Active Connections). A 404 means the beta
+   connection (BloodHound > Hunter MCP > Active Connections). If there are no Hunter tools at
+   all, the server is not connected: point the user to `docs/ASSISTANTS.md`, which has the setup
+   for each assistant, and work from the CLI's report meanwhile. A 404 means the beta
    is not enabled or the URL does not end in `/api/v2/hunter/mcp`.
 2. List the environments/domains and summarise collection health. Stale or partial
    collection makes every number below unreliable. Say so up front.
@@ -175,16 +177,20 @@ Use this when the user wants the remediation plan built in depth, not just the n
   `goodhound-enterprise fleet --url "$BHE_URL" -d ghe-reports`. It runs the analysis, sends one agent
   per weakest link and per busiest path, re-checks their claims in code, and writes
   `*_GoodHoundEnterprise_fleet.{md,html,json}`. Add `--dry-run` first to see the tasks without calling a
-  model. Then summarise the plan for the user.
-- **Inside Claude Code, without the CLI's API key,** do the same with subagents:
+  model. Then summarise the plan for the user. This command only works with Claude.
+- **Inside your own assistant, with whichever model the user picked,** do the same with subagents:
   1. Get the numbers from the CLI JSON (§0), or from the method in §3.
-  2. In one message, start one `ghe-link-investigator` per top weakest link (default 5) and one
-     `ghe-path-validator` per top busiest path (default 3). Give each its item id, the objectids and
-     relationship kinds, the counts, and the report JSON path. They run in parallel and share this
-     session's Hunter connection.
-  3. Re-check every card's `still_exists` yourself with one bounded query per card. Treat any mismatch
-     as `needs_human_review`.
-  4. Merge the cards into the remediation plan of §4: at most 8 actions, numbers only from the analysis,
+  2. Start one `ghe-link-investigator` per top weakest link (default 5) and one `ghe-path-validator` per
+     top busiest path (default 3), in parallel if your assistant can. Give each its item id, the objectids
+     and relationship kinds, the counts, and the report JSON path. They share this session's Hunter
+     connection.
+  3. If you cannot start subagents, or those two are not available, investigate the same items yourself,
+     one at a time, and fill in the same card for each. When you can read files, take the method, rules and
+     card format from `.claude/agents/ghe-link-investigator.md` and `.claude/agents/ghe-path-validator.md`
+     in the GoodHoundEnterprise repository.
+  4. Re-check every card's `still_exists` yourself with one bounded query per card. Treat any mismatch,
+     and any card where it is `null` (not checked), as `needs_human_review`.
+  5. Merge the cards into the remediation plan of §4: at most 8 actions, numbers only from the analysis,
      with failed or unverified cards listed as caveats.
 
 Do not use subagents to count paths or members. That is the deterministic engine's job.

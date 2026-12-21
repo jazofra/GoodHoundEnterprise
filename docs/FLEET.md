@@ -112,18 +112,13 @@ failure shows in the report.
   Claude Opus 5.6, the default lead model, needs 30-day data retention. Under a zero data retention agreement, use
   `--lead-model claude-opus-5-5`.
 
-## Claude Code subagents (interactive)
+## Agents inside your own assistant (interactive)
 
-For analysts working in Claude Code with Hunter connected (see `.mcp.json.example`), there are two
-subagents:
-
-- `.claude/agents/ghe-link-investigator.md`
-- `.claude/agents/ghe-path-validator.md`
-
-Both use read-only tools plus `mcp__bloodhound-hunter__*`, so they share the session's single Hunter
-connection. The `goodhound-enterprise` skill (§5) tells the main session to start them in parallel,
-re-check their cards, and write the plan. Nothing to install, and no API key needed beyond Claude Code
-itself.
+Analysts working in GitHub Copilot, OpenAI Codex, OpenCode or Claude Code with Hunter connected can use two agents
+instead of this command: `ghe-link-investigator` and `ghe-path-validator`. They share the session's single Hunter
+connection. The `goodhound-enterprise` skill (§5) tells the main session to start them, re-check their cards, and
+write the plan. They run on the assistant's own model and need no Anthropic API key.
+[ASSISTANTS.md](ASSISTANTS.md) has the setup.
 
 ## Claude Managed Agents (not built here)
 
