@@ -21,7 +21,8 @@ You explain the results, check the top items and write the plan. You do not reco
 
 ## 1. Get a report
 
-First look for a report the user already has (`ghe-reports/*_GoodHoundEnterprise.md`). If its date suits the question, use it.
+First look for a report the user already has (`ghe-reports/*_GoodHoundEnterprise*.md`, leaving out `_fleet` files, which
+are plans written by the `fleet` command). If its date suits the question, use it.
 
 Otherwise ask for the tenant URL, unless the user gave it or `BHE_URL` is set, and run:
 
@@ -42,7 +43,7 @@ Reports describe how to attack the organisation. Do not commit, upload or share 
 
 ## 2. Explain it
 
-Read the newest `*_GoodHoundEnterprise.md`: it holds everything you need to explain. Open the `.json` next to it only to look up
+Read the newest report's `.md` file: it holds everything you need to explain. Open the `.json` next to it only to look up
 object ids and queries (`remediation_plan`, `weakest_links`, `busiest_paths`). Do not load its `all_paths` list, which
 comes near the end and can be very long.
 
@@ -66,7 +67,8 @@ Answer in this order:
 3. **What is uncertain.** Report any note in the grand totals about skipped, truncated or hop-limited searches, any
    Rank Held below about 70%, and that the probabilities are defaults unless the user calibrated them.
 
-A path missing from the new report is no longer seen. That does not prove someone fixed it.
+A path missing from the new report is no longer seen. That does not prove someone fixed it: the report
+may also list paths that came back.
 
 ## 3. Check the fixes in BloodHound
 
