@@ -17,7 +17,7 @@ from pathlib import Path
 
 from goodhound_enterprise import history, report
 from goodhound_enterprise.analysis import analyse
-from goodhound_enterprise.backends.demo import DOMAIN_SID, DemoExecutor, build_demo_graph
+from goodhound_enterprise.backends.demo import DEMO_SESSION_AGE, DOMAIN_SID, DemoExecutor, build_demo_graph
 from goodhound_enterprise.config import Settings
 from goodhound_enterprise.platforms import EXTENSIONS
 from goodhound_enterprise.source import CypherGraphSource
@@ -25,7 +25,7 @@ from goodhound_enterprise.source import CypherGraphSource
 AD_ONLY = Path(__file__).parent / "demo-report"
 EVERY_PLATFORM = Path(__file__).parent / "cross-platform"
 RUN_AT = datetime(2026, 11, 6, 18, 42, 59, tzinfo=UTC)
-SESSIONS_SEEN = datetime(2026, 11, 5, 22, 0, 0, tzinfo=UTC)  # the day before the run
+SESSIONS_SEEN = RUN_AT - DEMO_SESSION_AGE  # as in a run of the demo
 TENANT = "demo (CONTOSO.LOCAL)"
 
 

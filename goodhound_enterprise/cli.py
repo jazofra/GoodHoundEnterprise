@@ -16,6 +16,7 @@ import os
 import sqlite3
 import sys
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -353,10 +354,11 @@ async def open_executor(args: argparse.Namespace, settings: Settings | None = No
     if backend in ("demo", "sharphound") and settings is not None and settings.target_label != TIER_ZERO_LABEL:
         raise ValueError(f"--backend {backend} only knows the target label {TIER_ZERO_LABEL}")
     if backend == "demo":
-        from .backends.demo import DemoExecutor, build_demo_graph
+        from .backends.demo import DEMO_SESSION_AGE, DemoExecutor, build_demo_graph
 
         # The demo tenant holds data of every platform the run may traverse.
-        yield DemoExecutor(build_demo_graph(platforms=[p.name for p in (settings or Settings()).extensions]))
+        graph = build_demo_graph(platforms=[p.name for p in (settings or Settings()).extensions])
+        yield DemoExecutor(graph, sessions_seen=datetime.now(UTC) - DEMO_SESSION_AGE)
         return
     if backend == "sharphound":
         from .backends.demo import DemoExecutor

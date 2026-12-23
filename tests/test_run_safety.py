@@ -1,20 +1,25 @@
 """Failures that must be reported before or after a long run, and the trend across mixed runs."""
 
 import json
+import re
 import sqlite3
 import zipfile
+from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
 from goodhound_enterprise import cli, history, report
 from goodhound_enterprise.analysis import analyse
 from goodhound_enterprise.backends.base import QueryError
-from goodhound_enterprise.backends.demo import DOMAIN_SID, DemoExecutor, build_demo_graph
+from goodhound_enterprise.backends.demo import DEMO_SESSION_AGE, DOMAIN_SID, DemoExecutor, build_demo_graph
 from goodhound_enterprise.backends.rest import RestExecutor
 from goodhound_enterprise.backends.sharphound import load_sharphound
-from goodhound_enterprise.config import Settings
+from goodhound_enterprise.config import DEFAULT_EDGE_PROBABILITY, Settings
+from goodhound_enterprise.platforms import EXTENSION_EDGE_PROBABILITY, EXTENSIONS
 from goodhound_enterprise.source import CypherGraphSource
 
+EXAMPLES, DOCS = (Path(__file__).parents[1] / name for name in ("examples", "docs"))
 DOMAIN_USERS = f"{DOMAIN_SID}-513"
 
 
@@ -247,3 +252,37 @@ def test_broken_sharphound_files_are_named(tmp_path):
             load_sharphound([tmp_path / name])
     with pytest.raises(FileNotFoundError, match="No SharpHound data"):
         load_sharphound([tmp_path / "missing.zip"])
+
+
+# ---------------------------------------------------------------- numbers people quote
+
+
+def test_the_live_demo_prints_the_sample_reports_numbers(tmp_path, base):
+    assert cli.main([*base, "--db-skip"]) == 0
+    live = json.loads(next((tmp_path / "out").glob("*.json")).read_text())
+    sample = json.loads((EXAMPLES / "demo-report" / "1-baseline.json").read_text())
+    for key in ("exposure", "weakest_links", "remediation_plan"):
+        assert live[key] == sample[key]
+
+
+@pytest.mark.parametrize(
+    ("platforms", "sample", "exposure"),
+    [(["AD"], "demo-report/1-baseline.json", 42.36), (["auto"], "cross-platform/1-start-anywhere.json", 55.31)],
+)
+async def test_the_artex_page_quotes_what_no_detection_gives(platforms, sample, exposure):
+    graph = build_demo_graph(platforms=() if platforms == ["AD"] else [p.name for p in EXTENSIONS])
+    now = datetime(2026, 11, 6, tzinfo=UTC)
+    source = CypherGraphSource(
+        DemoExecutor(graph, sessions_seen=now - DEMO_SESSION_AGE),
+        Settings(rate_limit=0, platforms=platforms, per_action_detection=0, sensitivity_trials=0),
+    )
+    result = await analyse(source, tenant="demo", now=now)
+    assert result.exposure == exposure and f"{exposure}%" in (DOCS / "ARTEX.md").read_text()
+    baseline = json.loads((EXAMPLES / sample).read_text())
+    assert [s.link.text for s in result.plan] == [s["link"] for s in baseline["remediation_plan"]]
+
+
+def test_the_artex_page_only_names_relationships_the_tool_scores():
+    table = (DOCS / "ARTEX.md").read_text().split("## What the tool covers")[1].split("## What it does not")[0]
+    kinds = {k for k in re.findall(r"`(\w+)`", table)}
+    assert len(kinds) > 25 and kinds <= {*DEFAULT_EDGE_PROBABILITY, *EXTENSION_EDGE_PROBABILITY}

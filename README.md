@@ -169,6 +169,13 @@ the same command with `--resume`: answers less than 24 hours old are reused and 
 queries are sent. The file holds tenant data, so it is created with mode 0600 and removed when the
 run completes. `--checkpoint PATH` moves it and `--no-checkpoint` keeps nothing on disk.
 
+## ARTEX and other AI-driven attackers
+
+ARTEX, an AI penetration testing framework that attackers have adopted, has gone from first targeting to privileged access
+in under three hours. That leaves little time to respond, so what matters is which paths are already gone.
+[docs/ARTEX.md](docs/ARTEX.md) maps the reported techniques to what this tool scores, and lists what it does not see:
+how attackers get in, and paths that start from a vendor's application.
+
 ## Calibrating the probabilities
 
 The technique probabilities are defaults. If a pentest or red team has tried techniques in your

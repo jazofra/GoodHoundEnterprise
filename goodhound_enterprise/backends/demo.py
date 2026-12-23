@@ -478,6 +478,11 @@ def _condition(g: DemoGraph, m: re.Match[str]) -> Test:
     return lambda n: n.tier_zero if label == TZ else n.kind == label
 
 
+#: How long before a run the demo tenant's sessions were last seen. The sample reports in ``examples/`` use the
+#: same age, so a run of the demo prints the numbers they show.
+DEMO_SESSION_AGE = timedelta(hours=20, minutes=42, seconds=59)
+
+
 class DemoExecutor:
     name = "demo"
 
