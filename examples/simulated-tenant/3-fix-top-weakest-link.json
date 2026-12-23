@@ -1170,6 +1170,7 @@
       ]
     ],
     "rerouted_paths": 0,
+    "returned_paths": 0,
     "previous_run_at": "2027-01-04T09:00:00+00:00",
     "previous_users_with_path": 4637,
     "previous_exposure": 35.54,

@@ -80,7 +80,7 @@ CE/Legacy:
 | Weakest links = most common relationship | The link behind a path to 100% of users can rank below a link shared by a few small groups | Ranked by **exposure removed**, recomputed with distinct users (users who keep another route don't count). Every relationship on every route is a candidate, and a **remediation plan** ranks fixes one after the other |
 | Weakest-link query via `apoc.path.combine` | No APOC | Counted on the client, with a plain one-edge view query per link |
 | "BloodHound query" matched by `name` | — | Matched by `objectid` and ending in `LIMIT 1`, so it works in Explore **and** through Hunter |
-| SQLite `paths` table | It only knew "new" | `runs` + `paths` + `observations` tables add **paths no longer seen**, start nodes whose most likely path changed, and trend data (only between runs with the same analysis settings). The uid uses object ids, so renames do not create "new" paths |
+| SQLite `paths` table | It only knew "new" | `runs` + `paths` + `observations` tables add **paths no longer seen**, paths that came back, start nodes whose most likely path changed, and trend data (only between runs with the same analysis settings). The uid uses object ids, so renames do not create "new" paths |
 | Scan date from a DC's `lastlogontimestamp` | — | Run timestamp, since BHE collects continuously |
 | stdout / csv / md / html | The `-o markdown` branch was broken | stdout / csv / md / html / **json**. The HTML escapes AD-controlled strings |
 

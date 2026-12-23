@@ -7,7 +7,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from ..report import _CSS
+from ..report import _CSS, _md_escape, free_stem
 from .orchestrator import FleetResult
 
 VERDICT_LABEL = {
@@ -71,7 +71,7 @@ def to_json(fr: FleetResult) -> str:
 
 
 def _md(s: object) -> str:
-    return str(s).replace("|", "\\|").replace("\n", " ")
+    return _md_escape(str(s))
 
 
 def to_markdown(fr: FleetResult) -> str:
@@ -84,7 +84,7 @@ def to_markdown(fr: FleetResult) -> str:
         "",
     ]
     if fr.plan:
-        out += ["## Executive summary", "", fr.plan.get("executive_summary", ""), "", "## Actions", ""]
+        out += ["## Executive summary", "", _md(fr.plan.get("executive_summary", "")), "", "## Actions", ""]
         out += [
             "| # | Action | Change | Owner | Impact | Operational risk | Based on |",
             "|---|---|---|---|---|---|---|",
@@ -184,7 +184,7 @@ def to_html(fr: FleetResult) -> str:
 
 def write(fr: FleetResult, out_dir: Path) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
-    stem = f"{fr.analysis.generated_at:%Y-%m-%d_%H%M}_GoodHoundEnterprise_fleet"
+    stem = free_stem(out_dir, f"{fr.analysis.generated_at:%Y-%m-%d_%H%M}_GoodHoundEnterprise_fleet")
     files = []
     for ext, render in (("md", to_markdown), ("json", to_json), ("html", to_html)):
         path = out_dir / f"{stem}.{ext}"

@@ -424,11 +424,13 @@ target's current members are reported separately and are not start nodes.
   ±1.5 points of sampling error at the default 4,000 samples, but it is deterministic between runs.
 - **Comparing runs.** Exposure is comparable between runs only with the same settings. History stores
   a fingerprint of the analysis settings next to each run (everything except concurrency, rate limit
-  and page size). When it differs from the previous run's, the report shows no exposure change and
-  says that the differences may come from the settings.
+  and page size), and a run is compared with the last one that had the same fingerprint, even if runs
+  with other settings came in between. Without one, the report compares with the last run of any kind,
+  shows no exposure change and says that the differences may come from the settings.
 - **Changed routes.** A start node's most likely path can change without anything being fixed, for
   example when a session ages. History counts that as a changed route. A path is "no longer seen"
-  only when its start node has no path left, and "new" only when its start node had none before.
+  only when its start node has no path left, and "new" only when its start node had none before. A start
+  node that lost its path and has one again is counted as "came back": a fix was undone, or another way opened.
 - **Query cost.** The model adds queries: one reliable-relationship search per tier and start node whose
   shortest paths fall below it, one distinct-user count per reach level, plus a few per scored link.
   The demo tenant's sample report needs 54 queries instead of the GoodHound model's 24: 9 of them are

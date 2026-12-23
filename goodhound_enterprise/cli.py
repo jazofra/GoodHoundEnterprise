@@ -13,6 +13,7 @@ import asyncio
 import json
 import logging
 import os
+import sqlite3
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -28,6 +29,8 @@ from .cypher import UnsafeQueryError
 from .platforms import EXTENSIONS
 from .source import CypherGraphSource
 
+#: The only target zone that data without a tenant has.
+TIER_ZERO_LABEL = "Tag_Tier_Zero"
 DEFAULT_CHECKPOINT = Path("goodhound-enterprise.checkpoint.db")
 
 EPILOG = "Attackers think in graphs, defenders think in actions, management think in charts."
@@ -347,6 +350,8 @@ def _add_run_args(run: argparse.ArgumentParser, *, default_formats: str) -> None
 @asynccontextmanager
 async def open_executor(args: argparse.Namespace, settings: Settings | None = None):
     backend = getattr(args, "backend", "hunter")
+    if backend in ("demo", "sharphound") and settings is not None and settings.target_label != TIER_ZERO_LABEL:
+        raise ValueError(f"--backend {backend} only knows the target label {TIER_ZERO_LABEL}")
     if backend == "demo":
         from .backends.demo import DemoExecutor, build_demo_graph
 
@@ -411,12 +416,24 @@ def _open_checkpoint(args: argparse.Namespace, progress) -> Checkpoint | None:
     return checkpoint
 
 
-async def _analyse(args: argparse.Namespace, source: CypherGraphSource, results: int, progress) -> AnalysisResult:
-    """Run the analysis, keeping its answers on disk until it completes."""
+def _check_outputs(args: argparse.Namespace) -> None:
+    """Fail before the analysis, which can take hours, when its results could not be written."""
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    if not os.access(args.output_dir, os.W_OK):
+        raise ValueError(f"Cannot write reports to {args.output_dir}")
+    if not args.db_skip:
+        history.check(args.db)
+
+
+async def _analyse(
+    args: argparse.Namespace, source: CypherGraphSource, results: int, formats: list[str], progress
+) -> AnalysisResult:
+    """Run the analysis and write its reports, keeping its answers on disk until both are done."""
     checkpoint = _open_checkpoint(args, progress)
     source.checkpoint = checkpoint
     try:
         result = await analyse(source, tenant=_tenant_name(args), results=results, sort=args.sort, progress=progress)
+        _finish_analysis(args, result, formats, progress)
     except BaseException:
         if checkpoint is not None:
             checkpoint.close()
@@ -482,8 +499,10 @@ def _progress(args: argparse.Namespace):
 
 def _finish_analysis(args: argparse.Namespace, result, formats: list[str], progress) -> None:
     if not args.db_skip:
-        delta = history.record(result, args.db)
-        result.history = delta.as_dict(result.total_paths)
+        try:
+            result.history = history.record(result, args.db).as_dict(result.total_paths)
+        except (sqlite3.Error, OSError) as exc:  # the reports matter more than the trend
+            print(f"warning: the history in {args.db} was not updated: {exc}", file=sys.stderr)
     if args.quiet:
         formats = [f for f in formats if f != "stdout"]
     for path in report.emit(result, formats, args.output_dir):
@@ -495,11 +514,26 @@ def _finish_analysis(args: argparse.Namespace, result, formats: list[str], progr
 async def cmd_run(args: argparse.Namespace) -> int:
     settings = _settings(args)
     progress = _progress(args)
+    _check_outputs(args)
     async with open_executor(args, settings) as executor:
         source = CypherGraphSource(executor, settings)
-        result = await _analyse(args, source, args.results, progress)
-    _finish_analysis(args, result, args.output_format or ["stdout", "html"], progress)
+        await _analyse(args, source, args.results, args.output_format or ["stdout", "html"], progress)
     return 0
+
+
+async def _check_claude(client: Any, models: list[str]) -> None:
+    """Find missing or refused credentials and mistyped models before the analysis, not after it."""
+    from anthropic import AnthropicError, AuthenticationError, NotFoundError
+
+    for model in dict.fromkeys(models):
+        try:
+            await client.models.retrieve(model)
+        except NotFoundError:
+            print(f"warning: the Claude API does not list the model {model}", file=sys.stderr)
+        except (AuthenticationError, TypeError) as exc:  # TypeError: no credentials at all
+            raise ValueError(f"No valid Claude API credentials for the fleet: {exc}") from None
+        except AnthropicError as exc:  # it may be back when the agents start
+            print(f"warning: could not check the model {model}: {exc}", file=sys.stderr)
 
 
 async def cmd_fleet(args: argparse.Namespace) -> int:
@@ -522,16 +556,18 @@ async def cmd_fleet(args: argparse.Namespace) -> int:
         token_budget=args.token_budget,
         fallbacks=not args.no_fallbacks,
     )
+    _check_outputs(args)
     if not args.dry_run:
         try:  # fail before the (long) analysis, not after it
             from anthropic import AsyncAnthropic
         except ImportError:
             raise SystemExit("The fleet needs the Anthropic SDK: pip install 'goodhound-enterprise[fleet]'") from None
+        async with AsyncAnthropic() as probe:
+            await _check_claude(probe, [cfg.worker_model, cfg.lead_model])
     async with open_executor(args, settings) as executor:
         source = CypherGraphSource(executor, settings)
         results = max(args.results, args.links, args.paths)
-        result = await _analyse(args, source, results, progress)
-        _finish_analysis(args, result, args.output_format or ["html"], progress)
+        result = await _analyse(args, source, results, args.output_format or ["html"], progress)
         tasks = plan_tasks(result, cfg)
         if args.dry_run:
             for task in tasks:
@@ -636,7 +672,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "calibrate":
             return cmd_calibrate(args)
         return cmd_logout(args)
-    except (QueryError, UnsafeQueryError, ValueError) as exc:
+    except (QueryError, UnsafeQueryError, ValueError, OSError, sqlite3.Error) as exc:
+        logging.getLogger(__name__).debug("Stopped by an error", exc_info=exc)
         print(f"error: {exc}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:

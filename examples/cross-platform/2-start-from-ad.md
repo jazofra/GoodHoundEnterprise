@@ -24,10 +24,10 @@
 | # | Starting Node | Users | % of Users | Hops | Paths | Path Prob. | Reach Prob. | Risk | Rank Held | Path |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | DOMAIN USERS@CONTOSO.LOCAL | 387 | 100.0% | 2 | 1 | 20.8% | 20.8% | 20.75 | 97% | DOMAIN USERS@CONTOSO.LOCAL - CanRDP -> APP01.CONTOSO.LOCAL - HasSession -> ADM.KLEE@CONTOSO.LOCAL |
-| 2 | IT SUPPORT@CONTOSO.LOCAL | 40 | 10.3% | 5 | 3 | 85.5% | 95.9% | 9.91 | 99% | IT SUPPORT@CONTOSO.LOCAL - MemberOf -> SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> FS01.CONTOSO.LOCAL - HostsNetworkShare -> FS01.CONTOSO.LOCAL - HasNetworkShare -> \\FS01.CONTOSO.LOCAL\IT - Contains -> \\FS01.CONTOSO.LOCAL\IT\ADMINS.KDBX |
-| 3 | SERVER ADMINS@CONTOSO.LOCAL | 40 | 10.3% | 4 | 2 | 85.5% | 92.3% | 9.54 | 98% | SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> FS01.CONTOSO.LOCAL - HostsNetworkShare -> FS01.CONTOSO.LOCAL - HasNetworkShare -> \\FS01.CONTOSO.LOCAL\IT - Contains -> \\FS01.CONTOSO.LOCAL\IT\ADMINS.KDBX |
+| 2 | IT SUPPORT@CONTOSO.LOCAL | 40 | 10.3% | 5 | 3 | 85.5% | 95.9% | 9.91 | 99% | IT SUPPORT@CONTOSO.LOCAL - MemberOf -> SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> FS01.CONTOSO.LOCAL - HostsNetworkShare -> FS01.CONTOSO.LOCAL - HasNetworkShare -> \\\\FS01.CONTOSO.LOCAL\\IT - Contains -> \\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX |
+| 3 | SERVER ADMINS@CONTOSO.LOCAL | 40 | 10.3% | 4 | 2 | 85.5% | 92.3% | 9.54 | 98% | SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> FS01.CONTOSO.LOCAL - HostsNetworkShare -> FS01.CONTOSO.LOCAL - HasNetworkShare -> \\\\FS01.CONTOSO.LOCAL\\IT - Contains -> \\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX |
 | 4 | FINANCE@CONTOSO.LOCAL | 38 | 9.8% | 1 | 1 | 85.5% | 85.5% | 8.40 | 64% | FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL |
-| 5 | MARKETING@CONTOSO.LOCAL | 34 | 8.8% | 1 | 2 | 90.2% | 92.3% | 8.11 | 78% | MARKETING@CONTOSO.LOCAL - CanEffectiveRead -> \\FS01.CONTOSO.LOCAL\IT\ADMINS.KDBX |
+| 5 | MARKETING@CONTOSO.LOCAL | 34 | 8.8% | 1 | 2 | 90.2% | 92.3% | 8.11 | 78% | MARKETING@CONTOSO.LOCAL - CanEffectiveRead -> \\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX |
 
 _Risk = reach probability x users in the starting node / all enabled non-Tier Zero users x 100: the expected % of users whose compromise reaches Tier Zero through it. Reach = chance that at least one visible path works; each hop's probability combines technique success, session freshness and a 5% chance per attacker action of being caught. Path shown = the most likely one. See docs/RISK_MODEL.md._
 
@@ -56,7 +56,7 @@ _Exposure removed = how far probability-weighted exposure drops if only this rel
 | 1 | APP01.CONTOSO.LOCAL - HasSession -> ADM.KLEE@CONTOSO.LOCAL | 13.76 pts | 33.71% | Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions). |
 | 2 | FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL | 8.40 pts | 25.32% | Fix the vulnerable certificate template (ESC1). |
 | 3 | SQL01.CONTOSO.LOCAL - HasSession -> ADM.JSMITH@CONTOSO.LOCAL | 7.37 pts | 17.95% | Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions). |
-| 4 | MARKETING@CONTOSO.LOCAL - CanEffectiveRead -> \\FS01.CONTOSO.LOCAL\IT\ADMINS.KDBX | 6.23 pts | 11.71% | Remove the read permission on the share or the folder. |
-| 5 | FS01.CONTOSO.LOCAL - HasNetworkShare -> \\FS01.CONTOSO.LOCAL\IT | 2.95 pts | 8.76% | Move the sensitive content off this share, or stop sharing the folder. |
+| 4 | MARKETING@CONTOSO.LOCAL - CanEffectiveRead -> \\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX | 6.23 pts | 11.71% | Remove the read permission on the share or the folder. |
+| 5 | FS01.CONTOSO.LOCAL - HasNetworkShare -> \\\\FS01.CONTOSO.LOCAL\\IT | 2.95 pts | 8.76% | Move the sensitive content off this share, or stop sharing the folder. |
 
 _Each fix is chosen once the earlier ones are done, so it can remove more or less than it does on its own (fixes on one route overlap; cutting one route makes the others matter more). Exposure after = exposure once every fix up to that step is done._

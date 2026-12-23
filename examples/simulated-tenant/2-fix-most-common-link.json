@@ -1410,6 +1410,7 @@
     "resolved_paths": 0,
     "resolved": [],
     "rerouted_paths": 0,
+    "returned_paths": 0,
     "previous_run_at": null,
     "previous_users_with_path": null,
     "previous_exposure": null,

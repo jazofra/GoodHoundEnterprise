@@ -25,8 +25,8 @@
 | # | Starting Node | People | % of People | Hops | Paths | Path Prob. | Reach Prob. | Risk | Rank Held | Path |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | DOMAIN USERS@CONTOSO.LOCAL | 387 | 90.8% | 2 | 1 | 20.8% | 20.8% | 18.85 | 97% | DOMAIN USERS@CONTOSO.LOCAL - CanRDP -> APP01.CONTOSO.LOCAL - HasSession -> ADM.KLEE@CONTOSO.LOCAL |
-| 2 | IT SUPPORT@CONTOSO.LOCAL | 40 | 9.4% | 5 | 3 | 85.5% | 95.9% | 9.00 | 97% | IT SUPPORT@CONTOSO.LOCAL - MemberOf -> SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> FS01.CONTOSO.LOCAL - HostsNetworkShare -> FS01.CONTOSO.LOCAL - HasNetworkShare -> \\FS01.CONTOSO.LOCAL\IT - Contains -> \\FS01.CONTOSO.LOCAL\IT\ADMINS.KDBX |
-| 3 | SERVER ADMINS@CONTOSO.LOCAL | 40 | 9.4% | 4 | 2 | 85.5% | 92.3% | 8.66 | 93% | SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> FS01.CONTOSO.LOCAL - HostsNetworkShare -> FS01.CONTOSO.LOCAL - HasNetworkShare -> \\FS01.CONTOSO.LOCAL\IT - Contains -> \\FS01.CONTOSO.LOCAL\IT\ADMINS.KDBX |
+| 2 | IT SUPPORT@CONTOSO.LOCAL | 40 | 9.4% | 5 | 3 | 85.5% | 95.9% | 9.00 | 97% | IT SUPPORT@CONTOSO.LOCAL - MemberOf -> SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> FS01.CONTOSO.LOCAL - HostsNetworkShare -> FS01.CONTOSO.LOCAL - HasNetworkShare -> \\\\FS01.CONTOSO.LOCAL\\IT - Contains -> \\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX |
+| 3 | SERVER ADMINS@CONTOSO.LOCAL | 40 | 9.4% | 4 | 2 | 85.5% | 92.3% | 8.66 | 93% | SERVER ADMINS@CONTOSO.LOCAL - AdminTo -> FS01.CONTOSO.LOCAL - HostsNetworkShare -> FS01.CONTOSO.LOCAL - HasNetworkShare -> \\\\FS01.CONTOSO.LOCAL\\IT - Contains -> \\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX |
 | 4 | CONTOSO/DEVELOPERS | 45 | 10.6% | 3 | 1 | 72.9% | 72.9% | 7.70 | 32% | CONTOSO/DEVELOPERS - GH_HasRole -> CONTOSO/API/SECURITY - GH_CanReadSecretScanningAlert -> CONTOSO/API ALERT 7 - GH_ValidToken -> OCTO-OWNER |
 | 5 | FINANCE@CONTOSO.LOCAL | 38 | 8.9% | 1 | 1 | 85.5% | 85.5% | 7.63 | 78% | FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL |
 
@@ -47,7 +47,7 @@ _Risk = reach probability x people in the starting node / all enabled non-Tier Z
 | 2 | DOMAIN USERS@CONTOSO.LOCAL - CanRDP -> APP01.CONTOSO.LOCAL | 11 | 387 | 11.19 pts | 97% | Restrict Remote Desktop Users / RDP logon rights. |
 | 3 | FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL | 1 | 38 | 5.90 pts | 81% | Fix the vulnerable certificate template (ESC1). |
 | 4 | EXTERNAL SUPPORT DESK@CONTOSO.OKTA.COM - Okta_HelpDeskAdmin -> USER0050@CONTOSO.COM | 1 | 30 | 5.18 pts | 76% | Scope the help desk role to groups without administrators. |
-| 5 | MARKETING@CONTOSO.LOCAL - CanEffectiveRead -> \\FS01.CONTOSO.LOCAL\IT\ADMINS.KDBX | 1 | 34 | 4.49 pts | 89% | Remove the read permission on the share or the folder. |
+| 5 | MARKETING@CONTOSO.LOCAL - CanEffectiveRead -> \\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX | 1 | 34 | 4.49 pts | 89% | Remove the read permission on the share or the folder. |
 
 _Exposure removed = how far probability-weighted exposure drops if only this relationship is removed, counting each person once, with every route they still have. People = distinct people whose risk depends on it. * = estimate._
 
@@ -56,7 +56,7 @@ _Exposure removed = how far probability-weighted exposure drops if only this rel
 |---|---|---|---|---|
 | 1 | APP01.CONTOSO.LOCAL - HasSession -> ADM.KLEE@CONTOSO.LOCAL | 11.19 pts | 40.66% | Stop privileged accounts logging on to this host (tiering, PAWs, logon restrictions). |
 | 2 | FINANCE@CONTOSO.LOCAL - ADCSESC1 -> CONTOSO.LOCAL | 7.43 pts | 33.23% | Fix the vulnerable certificate template (ESC1). |
-| 3 | MARKETING@CONTOSO.LOCAL - CanEffectiveRead -> \\FS01.CONTOSO.LOCAL\IT\ADMINS.KDBX | 5.66 pts | 27.57% | Remove the read permission on the share or the folder. |
+| 3 | MARKETING@CONTOSO.LOCAL - CanEffectiveRead -> \\\\FS01.CONTOSO.LOCAL\\IT\\ADMINS.KDBX | 5.66 pts | 27.57% | Remove the read permission on the share or the folder. |
 | 4 | EXTERNAL SUPPORT DESK@CONTOSO.OKTA.COM - Okta_HelpDeskAdmin -> USER0050@CONTOSO.COM | 5.18 pts | 22.39% | Scope the help desk role to groups without administrators. |
 | 5 | CONTOSO/API ALERT 7 - GH_ValidToken -> OCTO-OWNER | 4.45 pts | 17.94% | Revoke the leaked token. |
 

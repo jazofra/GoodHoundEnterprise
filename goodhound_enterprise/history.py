@@ -7,6 +7,7 @@ recurring and resolved paths, and trend the headline numbers over time.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
@@ -48,7 +49,7 @@ CREATE TABLE IF NOT EXISTS observations (
 
 # Columns added after the first release; older databases are upgraded in place.
 MIGRATIONS = {
-    "runs": {"exposure": "REAL", "risk_model": "TEXT", "settings_hash": "TEXT"},
+    "runs": {"exposure": "REAL", "risk_model": "TEXT", "settings_hash": "TEXT", "skipped": "TEXT"},
     "observations": {"path_probability": "REAL", "reach": "REAL", "paths": "INTEGER"},
 }
 
@@ -74,6 +75,9 @@ class HistoryDelta:
     rerouted: int = 0
     #: False when the previous run used other analysis settings: its numbers are not a trend.
     comparable: bool = True
+    #: Start nodes without a path at the previous run that did have one in an earlier run with the same
+    #: settings: a fix that was undone, or a way in that opened again.
+    returned: int = 0
 
     def as_dict(self, total_paths: int) -> dict[str, Any]:
         return {
@@ -83,6 +87,7 @@ class HistoryDelta:
             "resolved_paths": len(self.resolved),
             "resolved": self.resolved,
             "rerouted_paths": self.rerouted,
+            "returned_paths": self.returned,
             "previous_run_at": self.previous_run_at,
             "previous_users_with_path": self.previous_users_with_path,
             "previous_exposure": self.previous_exposure,
@@ -95,6 +100,23 @@ def _db_path(path: str | Path) -> Path:
     return p / "goodhound-enterprise.db" if p.is_dir() else p
 
 
+def check(path: str | Path) -> None:
+    """Raise ``ValueError`` if ``record`` could not use this file. Called before the analysis, which can
+    take hours; nothing is written."""
+    p = _db_path(path)
+    if not p.parent.is_dir():
+        raise ValueError(f"Cannot write the history to {p}: no folder {p.parent}")
+    if not p.exists():
+        return
+    db = sqlite3.connect(p)
+    try:
+        db.execute("SELECT count(*) FROM sqlite_master")
+    except sqlite3.DatabaseError as exc:
+        raise ValueError(f"Cannot use {p} as the history: {exc}") from None
+    finally:
+        db.close()
+
+
 def record(result: AnalysisResult, path: str | Path) -> HistoryDelta:
     db = sqlite3.connect(_db_path(path))
     try:
@@ -103,11 +125,27 @@ def record(result: AnalysisResult, path: str | Path) -> HistoryDelta:
         now = result.generated_at.isoformat(timespec="seconds")
         model = result.settings.risk_model
         settings_hash = result.settings.fingerprint()
+        # The last run with the same settings is the one to compare with, also when a run with other
+        # settings came in between. Without one, the last run of any kind (and the report says so).
         prev = db.execute(
-            "SELECT id, generated_at, users_with_path, exposure, risk_model, settings_hash FROM runs "
-            "WHERE tenant = ? ORDER BY id DESC LIMIT 1",
-            (result.tenant,),
+            "SELECT id, generated_at, users_with_path, exposure, risk_model, settings_hash, skipped FROM runs "
+            "WHERE tenant = ? ORDER BY settings_hash IS ? DESC, id DESC LIMIT 1",
+            (result.tenant, settings_hash),
         ).fetchone()
+        # Numbers are only a trend between runs with the same analysis settings. Databases written
+        # before the settings were recorded fall back to comparing the risk model.
+        comparable = not prev or (prev[5] == settings_hash if prev[5] else prev[4] == model)
+        # Start nodes that had a path in any earlier run with these settings.
+        known_starts = {
+            r[0]
+            for r in db.execute(
+                "SELECT DISTINCT p.start_objectid FROM runs r JOIN observations o ON o.run_id = r.id "
+                "JOIN paths p ON p.uid = o.uid AND p.tenant = r.tenant WHERE r.tenant = ? AND r.settings_hash = ?",
+                (result.tenant, settings_hash),
+            )
+        }
+        # Not checked at the previous run, so nothing says that they came back.
+        previously_skipped = set(json.loads(prev[6])) if prev and prev[6] else set()
         # uid -> start node of every path seen at the previous run.
         previous: dict[str, str] = {}
         if prev:
@@ -123,7 +161,7 @@ def record(result: AnalysisResult, path: str | Path) -> HistoryDelta:
 
         cur = db.execute(
             "INSERT INTO runs (tenant, generated_at, total_enabled_users, users_with_path, total_paths, exposure, "
-            "risk_model, settings_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "risk_model, settings_hash, skipped) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 result.tenant,
                 now,
@@ -133,10 +171,11 @@ def record(result: AnalysisResult, path: str | Path) -> HistoryDelta:
                 result.exposure,
                 model,
                 settings_hash,
+                json.dumps(result.skipped_start_nodes),
             ),
         )
         run_id = cur.lastrowid
-        new = seen = rerouted = 0
+        new = seen = rerouted = returned = 0
         current: set[str] = set()
         current_starts: set[str] = set()
         for row in result.all_paths:
@@ -144,9 +183,12 @@ def record(result: AnalysisResult, path: str | Path) -> HistoryDelta:
             current.add(uid)
             current_starts.add(row.path.start.objectid)
             exists = db.execute("SELECT 1 FROM paths WHERE tenant = ? AND uid = ?", (result.tenant, uid)).fetchone()
-            if uid not in previous_uids and row.path.start.objectid in previous_starts:
-                rerouted += 1  # same start node, different most likely route
-            elif not exists:
+            start = row.path.start.objectid
+            if start in previous_starts:
+                rerouted += uid not in previous_uids  # same start node, different most likely route
+            elif comparable and start in known_starts:
+                returned += start not in previously_skipped
+            elif not exists or (prev and comparable):
                 new += 1
             if exists:
                 seen += 1
@@ -207,9 +249,6 @@ def record(result: AnalysisResult, path: str | Path) -> HistoryDelta:
             if r:
                 resolved.append((r[0], r[1]))
         db.commit()
-        # Numbers are only a trend between runs with the same analysis settings. Databases written
-        # before the settings were recorded fall back to comparing the risk model.
-        comparable = not prev or (prev[5] == settings_hash if prev[5] else prev[4] == model)
         return HistoryDelta(
             new,
             seen,
@@ -219,6 +258,7 @@ def record(result: AnalysisResult, path: str | Path) -> HistoryDelta:
             prev[3] if prev and comparable else None,
             rerouted,
             comparable,
+            returned,
         )
     finally:
         db.close()

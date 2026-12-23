@@ -84,6 +84,8 @@ def _summary(r: AnalysisResult) -> list[tuple[str, str]]:
             ("% of paths seen before", f"{h.get('pct_seen_before', 0.0)}%"),
             ("Paths no longer seen", str(h.get("resolved_paths", 0))),
         ]
+        if h.get("returned_paths"):
+            rows.append(("Paths that came back (gone at the previous run)", str(h["returned_paths"])))
         if h.get("rerouted_paths"):
             rows.append(("Start nodes whose most likely path changed", str(h["rerouted_paths"])))
         if _probability_model(r) and h.get("previous_exposure") is not None:
@@ -368,7 +370,9 @@ def to_stdout(r: AnalysisResult) -> str:
 
 def _md_escape(s: str) -> str:
     """Object names come from the directory: keep them from breaking the table or rendering as HTML."""
-    return s.replace("|", "\\|").replace("<", "\\<").replace("\n", " ")
+    for char in "\\|<[":  # the backslash first: share names are full of them (\\HOST\SHARE)
+        s = s.replace(char, "\\" + char)
+    return s.replace("\n", " ")
 
 
 def _md_code(s: str) -> str:
@@ -540,14 +544,19 @@ _CSS = """
 @media (prefers-color-scheme:dark){:root{--bg:#141418;--card:#1d1d23;--ink:#ececf1;--muted:#a0a0ad;--line:#2e2e37;--accent:#fb923c;--chip:#26262e}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
 main{max-width:1200px;margin:0 auto;padding:24px 16px 64px}h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:32px 0 10px}
-.sub{color:var(--muted);margin:0 0 20px}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.sub{color:var(--muted);margin:0 0 20px}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}.kpi b{display:block;font-size:24px}
 .kpi span{color:var(--muted);font-size:12px}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow-x:auto}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap}tr:last-child td{border-bottom:0}td.n{text-align:right;font-variant-numeric:tabular-nums}
+th{font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap}tr:last-child td,tr:last-child th{border-bottom:0}.n{text-align:right;font-variant-numeric:tabular-nums}
 .path{font-size:12.5px}.edge{display:inline-block;background:var(--chip);border-radius:4px;padding:0 5px;margin:0 3px;color:var(--accent);font-weight:600}
 details{margin-top:4px}summary{cursor:pointer;color:var(--muted);font-size:12px}code{font-size:11.5px;word-break:break-all}
 .note{color:var(--muted);font-size:12px;margin-top:8px}
+.bars{padding:14px;margin-bottom:12px}.bars p{margin:0 0 8px;color:var(--muted);font-size:12px}
+.bar{display:grid;grid-template-columns:80px 1fr;align-items:center;padding:3px 0;font-size:12.5px}
+.bar div{display:flex;align-items:center;gap:8px;padding-right:64px}.bar i{height:14px;min-width:2px;background:var(--accent);border-radius:0 4px 4px 0;flex-shrink:0}
+.bar:hover i{opacity:.8}.bar b{font-variant-numeric:tabular-nums}
+@media print{:root{--bg:#fff;--card:#fff;--ink:#000;--muted:#444;--line:#ccc;--accent:#c2410c;--chip:#f1f1f4}.bar i,.edge{print-color-adjust:exact;-webkit-print-color-adjust:exact}tr,.bars{break-inside:avoid}details{display:none}}
 table.summary th{width:45%;white-space:normal}table.summary td{overflow-wrap:anywhere}
 """
 
@@ -557,6 +566,28 @@ def _html_path(r_path) -> str:
     for hop in r_path.hops:
         parts.append(f'<span class="edge">{html.escape(hop.kind)}</span>{html.escape(hop.target.display)}')
     return " ".join(parts)
+
+
+def _html_head(column: Column) -> str:
+    return f'<th class="n">{html.escape(column[0])}</th>' if column[1] else f"<th>{html.escape(column[0])}</th>"
+
+
+def _html_plan_chart(r: AnalysisResult) -> str:
+    """Exposure now and after each step, as bars on one scale from 0. The table below it has the numbers."""
+    if r.exposure is None or not r.plan:
+        return ""
+    bars = [("Today", r.exposure, "Exposure today")]
+    bars += [(f"After fix {i}", s.exposure_after, s.link.text) for i, s in enumerate(r.plan, 1)]
+    top = max(value for _, value, _ in bars) or 1.0
+    rows = "".join(
+        f"<div class='bar' title='{html.escape(what)}: {value:.2f}%'><span>{label}</span>"
+        f"<div><i style='width:{value / top * 100:.1f}%'></i><b>{value:.2f}%</b></div></div>"
+        for label, value, what in bars
+    )
+    return (
+        "<div class='card bars'><p>Exposure left as the plan is carried out "
+        f"(expected share of {r.population} who reach {html.escape(_target_name(r))})</p>{rows}</div>"
+    )
 
 
 def to_html(r: AnalysisResult) -> str:
@@ -588,10 +619,12 @@ def to_html(r: AnalysisResult) -> str:
             kpi.append((f"{r.exposure - float(prev):+.2f} pts", "exposure change since last run"))
         kpi.append((str(r.history.get("new_paths", 0)), "new paths since last run"))
         kpi.append((str(r.history.get("resolved_paths", 0)), "paths no longer seen"))
+        if r.history.get("returned_paths"):
+            kpi.append((str(r.history["returned_paths"]), "paths that came back"))
     kpis = "".join(f"<div class='kpi'><b>{e(v)}</b><span>{e(label)}</span></div>" for v, label in kpi)
 
     busy_cols = _busy_columns(r)
-    busy_head = "".join(f"<th>{e(c[0])}</th>" for c in busy_cols)
+    busy_head = "".join(map(_html_head, busy_cols))
     busy = []
     for i, p in enumerate(r.busiest, 1):
         cells = "".join(f"<td class='n'>{e(c[2](p))}</td>" if c[1] else f"<td>{e(c[2](p))}</td>" for c in busy_cols)
@@ -600,7 +633,7 @@ def to_html(r: AnalysisResult) -> str:
             f"<details><summary>Cypher</summary><code>{e(p.query)}</code></details></td></tr>"
         )
     weak_cols = _weak_columns(r)
-    weak_head = "".join(f"<th>{e(c[0])}</th>" for c in weak_cols)
+    weak_head = "".join(map(_html_head, weak_cols))
     weak = []
     for i, w in enumerate(r.weakest, 1):
         cells = "".join(f"<td class='n'>{e(c[2](w))}</td>" if c[1] else f"<td>{e(c[2](w))}</td>" for c in weak_cols)
@@ -619,8 +652,9 @@ def to_html(r: AnalysisResult) -> str:
             for row, step in zip(_plan_table(r)[1], r.plan, strict=True)
         )
         plan_html = (
-            "<h2>Remediation plan</h2><div class='card'><table><tr><th>Step</th><th>Fix</th>"
-            f"<th>Exposure Removed</th><th>Exposure After</th><th>Suggested Action</th></tr>{steps}</table></div>"
+            f"<h2>Remediation plan</h2>{_html_plan_chart(r)}<div class='card'><table><tr><th class='n'>Step</th>"
+            "<th>Fix</th><th class='n'>Exposure Removed</th><th class='n'>Exposure After</th>"
+            f"<th>Suggested Action</th></tr>{steps}</table></div>"
             f"<p class='note'>{e(_plan_note(r))}</p>"
         )
     summary = "".join(f"<tr><th>{e(k)}</th><td>{e(v)}</td></tr>" for k, v in _summary(r))
@@ -641,11 +675,11 @@ def to_html(r: AnalysisResult) -> str:
 <p class="sub">{e(r.tenant)} · generated {e(r.generated_at.strftime("%Y-%m-%d %H:%M"))} UTC · targets: {e(r.target.display if r.target else r.settings.target_label)} · max {r.settings.max_hops} hops · risk model: {e(r.settings.risk_model)}</p>
 <div class="kpis">{kpis}</div>
 <h2>Busiest paths</h2>
-<div class="card"><table><tr><th>#</th>{busy_head}<th>Path</th></tr>
+<div class="card"><table><tr><th class="n">#</th>{busy_head}<th>Path</th></tr>
 {"".join(busy) or f"<tr><td colspan='{busy_span}'>No paths to {e(_target_name(r))}.</td></tr>"}</table></div>
 <p class="note">{e(_risk_note(r))}</p>
 <h2>The weakest links</h2>
-<div class="card"><table><tr><th>#</th><th>Relationship</th>{weak_head}</tr>
+<div class="card"><table><tr><th class="n">#</th><th>Relationship</th>{weak_head}</tr>
 {"".join(weak) or f"<tr><td colspan='{weak_span}'>None.</td></tr>"}</table></div>
 <p class="note">{e(_weak_note(r))}</p>
 {plan_html}
@@ -697,10 +731,19 @@ def write_csv(r: AnalysisResult, out_dir: Path, stem: str) -> list[Path]:
     return files
 
 
+def free_stem(out_dir: Path, stem: str) -> str:
+    """``stem``, numbered if an earlier run in the same minute already wrote files with it."""
+    candidate, n = stem, 1
+    while any(out_dir.glob(f"{candidate}[._]*")):
+        n += 1
+        candidate = f"{stem}-{n}"
+    return candidate
+
+
 def emit(r: AnalysisResult, formats: Sequence[str], out_dir: Path) -> list[Path]:
     """Print/write the requested formats; return the files written."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    stem = f"{r.generated_at.strftime('%Y-%m-%d_%H%M')}_GoodHoundEnterprise"
+    stem = free_stem(out_dir, f"{r.generated_at.strftime('%Y-%m-%d_%H%M')}_GoodHoundEnterprise")
     written: list[Path] = []
     for fmt in dict.fromkeys(formats):
         if fmt == "stdout":

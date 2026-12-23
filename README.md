@@ -26,80 +26,9 @@ It answers GoodHound's questions:
 - **Exposure and trend.** What share of users can reach Tier Zero, weighted by
   probability and with each user counted once, with every route they have (their group's
   and the ones everyone has through Domain Users)? What changed since the last run, and
-  which paths are no longer seen?
+  which paths are no longer seen, and which came back?
 
-The risk model weighs hops (every attacker action multiplies the odds), alternative
-paths (more routes, higher reach), each relationship's likelihood, and how recently a
-session was seen. [docs/RISK_MODEL.md](docs/RISK_MODEL.md) gives the formulas, the
-defaults and the assumptions. `--risk-model goodhound` keeps GoodHound's original formula.
-
-The shortest path is not always the most likely one: three reliable ACL hops beat RDP plus session
-theft. When a start node's shortest paths use an unreliable relationship, more queries look for the
-shortest paths over the reliable relationships only, and over those plus session theft, so the
-longer, likelier routes count too (`--reliable-thresholds 0.8,0.6`; `--no-reliable-search` turns this
-off). See
-[docs/RISK_MODEL.md](docs/RISK_MODEL.md#the-model).
-
-The probabilities are calibration defaults, so every busiest path and weakest link also gets a **Rank
-Held**: the share of 100 plausible calibrations (each relationship kind's odds, detection's and session
-ageing's varied about ×1.6 either way, or by what `calibrate` found) in which it keeps its rank or a
-better one. The trials run in memory; only scoring the next few links adds a handful of distinct-user
-counts. `--sensitivity-trials 0` turns it off.
-
-Attacks do not have to start in Active Directory. Every platform found in the tenant (AD, Entra ID, Okta,
-GitHub, CyberArk, SQL Server, and network shares) is traversed, and an attack can start on each one that has
-accounts. Someone with an AD, an Okta and a GitHub account is counted once. `--start-from AD` assumes the first
-foothold is an AD account, and `--platform AD` keeps the whole analysis inside AD.
-[docs/PLATFORMS.md](docs/PLATFORMS.md) has the start nodes, the probability of every relationship and where it comes
-from. CyberArk dual control is modelled as a shared approval per safe that the attacker must also win, see
-[docs/RISK_MODEL.md](docs/RISK_MODEL.md#dual-control-is-an-and-shared-per-safe).
-
-Correlated defences can be declared as shared controls (`[shared_controls.NAME]` in the TOML file): one
-event, tenant-wide or per host or account (`scope`), such as Credential Guard deciding every session
-theft on a host, so a second route through the same control no longer counts as an independent chance. See
-[docs/RISK_MODEL.md](docs/RISK_MODEL.md#shared-controls-correlated-defences).
-
-Paths longer than Hunter's 10-hop limit are stitched: a start node with no path inside the limit is
-joined to the groups it reaches that have one, so a long chain of admin rights and sessions that ends
-in such a group is still reported. Start nodes whose search stopped at the limit without finding
-anything are counted in the report. `--no-stitch` turns this off. See
-[docs/RISK_MODEL.md](docs/RISK_MODEL.md#paths-longer-than-10-hops-stitching).
-
-### Exposure of one object
-
-GoodHound looks *outwards* from each group: how many users it puts within reach of Tier Zero. A group with few
-members but powerful rights, such as one that can retrieve vaulted Tier Zero passwords, therefore scores
-low. BloodHound Enterprise's exposure looks *inwards*: who can get into that group. `--target-objectid
-<objectid>` answers that question. Every non-Tier Zero group (and, with `--include-users`, user) is scored
-on its chance of reaching that one object, and the weakest links show which relationship to cut. The
-report's grand totals list the target and the users who are already its members. History is kept
-separately for each target.
-
-## How it works with Hunter
-
-Hunter is a remote, read-only MCP server at `https://<tenant>/api/v2/hunter/mcp`.
-It authenticates with OAuth 2.0 + PKCE: no API key, and the user approves the
-client in BloodHound. Its raw-Cypher fallback must end in `LIMIT` ≤ 100 and cap
-traversals at 10 hops, and it allows no writes. GoodHound's queries break all of
-those rules, so this tool runs many small, bounded queries instead:
-
-1. Find the platforms in the tenant, and page through every non-Tier Zero group, team and role (100 per query).
-2. Run one bounded `allShortestPaths` query per group to `Tag_Tier_Zero`. The result
-   is that group's attack graph, with a success probability on every relationship.
-3. Count the enabled non-Tier Zero people (nested) behind each group, once each whatever accounts they have.
-4. Compute each group's most likely path, reach and risk. Then compute exposure with
-   distinct-user counts, and the exposure each relationship's removal would cut.
-5. Record the run in SQLite and write the reports.
-
-Every query is checked against Hunter's rules before it is sent.
-
-### Interrupted runs
-
-A large tenant needs one query per group, so a run can take hours. Every answer is kept in
-`goodhound-enterprise.checkpoint.db` while the run is in progress. If the run is interrupted, repeat
-the same command with `--resume`: answers less than 24 hours old are reused and only the remaining
-queries are sent. The file holds tenant data, so it is created with mode 0600 and removed when the
-run completes. `--checkpoint PATH` moves it and `--no-checkpoint` keeps nothing on disk.
+![The start of a report: exposure, and the busiest paths with their probabilities](docs/images/report.png)
 
 ## Quick start
 
@@ -140,6 +69,8 @@ yourself and paste back the address the browser was redirected to. If
 auto-discovery picks the wrong Hunter tool, override it with `--cypher-tool`,
 `--cypher-arg` and `--tool-arg key=value`.
 
+## Sample reports
+
 Sample reports from the demo tenant are in [`examples/demo-report/`](examples/demo-report/) (Active Directory only,
 `--platform AD`) and [`examples/cross-platform/`](examples/cross-platform/) (every platform).
 `python examples/make_demo_reports.py` regenerates them with a fixed clock, so the numbers do not drift.
@@ -177,7 +108,68 @@ removing it takes exposure to 32.9%. GoodHound Enterprise ranks Domain Users' RD
 first, although only one path uses it; removing it takes exposure to 13.3%. The same folder's README shows how to run
 the public GOAD collection.
 
-### Calibrating the probabilities
+## What the numbers take into account
+
+- **Likelihood, not only length.** Every attacker action multiplies the odds, more routes raise the reach, and each
+  relationship has its own probability; old sessions count for less. [docs/RISK_MODEL.md](docs/RISK_MODEL.md) gives the
+  formulas, the defaults and the assumptions. `--risk-model goodhound` keeps GoodHound's original formula.
+- **Longer but likelier routes.** Three reliable ACL hops beat RDP plus session theft. When a start node's shortest
+  paths use an unreliable relationship, more queries look for the shortest paths over the reliable ones only, and over
+  those plus session theft (`--reliable-thresholds 0.8,0.6`; `--no-reliable-search` turns this off).
+- **How sure the ranking is.** The probabilities are defaults, so every busiest path and weakest link gets a
+  **Rank Held**: the share of 100 plausible calibrations (each kind's odds, detection's and session ageing's varied about
+  ×1.6 either way, or by what `calibrate` found) in which it keeps its rank or a better one. The trials run in memory;
+  only scoring the next few links adds a handful of counts. `--sensitivity-trials 0` turns it off.
+- **Attacks that start anywhere.** Every platform found in the tenant (AD, Entra ID, Okta, GitHub, CyberArk, SQL Server
+  and network shares) is traversed, and an attack can start on each one that has accounts. Someone with an AD, an Okta and
+  a GitHub account is counted once. `--start-from AD` assumes the first foothold is an AD account, and `--platform AD`
+  keeps the whole analysis inside AD. [docs/PLATFORMS.md](docs/PLATFORMS.md) has the start nodes, every relationship's
+  probability and where it comes from.
+- **Defences that several routes share.** `[shared_controls.NAME]` in the TOML file declares one event, tenant-wide or
+  per host or account, such as Credential Guard deciding every session theft on a host: a second route through it is no
+  longer an independent chance ([details](docs/RISK_MODEL.md#shared-controls-correlated-defences)). CyberArk dual control
+  is modelled the same way, as [one approval per safe](docs/RISK_MODEL.md#dual-control-is-an-and-shared-per-safe).
+- **Paths over Hunter's 10-hop limit.** A start node with no path inside the limit is joined to the groups it reaches
+  that have one ([stitching](docs/RISK_MODEL.md#paths-longer-than-10-hops-stitching); `--no-stitch` turns it off). Start
+  nodes whose search stopped at the limit without finding anything are counted in the report.
+
+### Exposure of one object
+
+GoodHound looks *outwards* from each group: how many users it puts within reach of Tier Zero. A group with few
+members but powerful rights, such as one that can retrieve vaulted Tier Zero passwords, therefore scores
+low. BloodHound Enterprise's exposure looks *inwards*: who can get into that group. `--target-objectid
+<objectid>` answers that question. Every non-Tier Zero group (and, with `--include-users`, user) is scored
+on its chance of reaching that one object, and the weakest links show which relationship to cut. The
+report's grand totals list the target and the users who are already its members. History is kept
+separately for each target.
+
+## How it works with Hunter
+
+Hunter is a remote, read-only MCP server at `https://<tenant>/api/v2/hunter/mcp`.
+It authenticates with OAuth 2.0 + PKCE: no API key, and the user approves the
+client in BloodHound. Its raw-Cypher fallback must end in `LIMIT` ≤ 100 and cap
+traversals at 10 hops, and it allows no writes. GoodHound's queries break all of
+those rules, so this tool runs many small, bounded queries instead:
+
+1. Find the platforms in the tenant, and page through every non-Tier Zero group, team and role (100 per query).
+2. Run one bounded `allShortestPaths` query per group to `Tag_Tier_Zero`. The result
+   is that group's attack graph, with a success probability on every relationship.
+3. Count the enabled non-Tier Zero people (nested) behind each group, once each whatever accounts they have.
+4. Compute each group's most likely path, reach and risk. Then compute exposure with
+   distinct-user counts, and the exposure each relationship's removal would cut.
+5. Record the run in SQLite and write the reports.
+
+Every query is checked against Hunter's rules before it is sent.
+
+### Interrupted runs
+
+A large tenant needs one query per group, so a run can take hours. Every answer is kept in
+`goodhound-enterprise.checkpoint.db` while the run is in progress. If the run is interrupted, repeat
+the same command with `--resume`: answers less than 24 hours old are reused and only the remaining
+queries are sent. The file holds tenant data, so it is created with mode 0600 and removed when the
+run completes. `--checkpoint PATH` moves it and `--no-checkpoint` keeps nothing on disk.
+
+## Calibrating the probabilities
 
 The technique probabilities are defaults. If a pentest or red team has tried techniques in your
 estate, write down the attempts and successes:
@@ -200,6 +192,13 @@ Each value becomes the Beta posterior mean, with the current value worth 10 atte
 is goes to `[probability_spread]`, so Rank Held varies a well-tested technique less. Later `-c` files win, so the
 calibrated file layers on top of your configuration. See
 [docs/RISK_MODEL.md](docs/RISK_MODEL.md#calibrating-against-your-own-results).
+
+## When a run finds nothing, or fails
+
+"No paths" is only reported when there was something to find: a run with no enabled account to start from (a mistyped
+`--domain-sid`), or with nothing tagged as the target, stops with an error instead. The report folder and the history
+file are checked before the first query, and the answers stay in the checkpoint until the reports are written. The trend
+compares with the last run that had the same settings, so a run with other options in between does not break it.
 
 ## Options (mapped from GoodHound)
 
