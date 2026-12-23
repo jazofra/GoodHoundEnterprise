@@ -173,8 +173,19 @@ run completes. `--checkpoint PATH` moves it and `--no-checkpoint` keeps nothing 
 
 ARTEX, an AI penetration testing framework that attackers have adopted, has gone from first targeting to privileged access
 in under three hours. That leaves little time to respond, so what matters is which paths are already gone.
-[docs/ARTEX.md](docs/ARTEX.md) maps the reported techniques to what this tool scores, and lists what it does not see:
-how attackers get in, and paths that start from a vendor's application.
+[docs/ARTEX.md](docs/ARTEX.md) maps the reported techniques to what this tool scores, and lists what it does not see,
+mainly how attackers get in.
+
+To see what an attacker like that could do next from one starting point, use the separate, optional attacker's view. It
+ranks the most likely paths from an account, a computer or a vendor's application, and the fixes that close most of them:
+
+```bash
+goodhound-enterprise attacker-view --backend demo --from-apps
+goodhound-enterprise attacker-view --backend demo --from "USER0007@CONTOSO.LOCAL"
+```
+
+It ranks paths and does not predict what ARTEX will do. [docs/ATTACKER_VIEW.md](docs/ATTACKER_VIEW.md) has the options and
+assumptions, and [`examples/attacker-view/`](examples/attacker-view/vendor-applications.md) a sample.
 
 ## Calibrating the probabilities
 
@@ -271,7 +282,7 @@ connection.
 
 ```
 goodhound_enterprise/
-  cli.py          run / fleet / discover / calibrate / logout
+  cli.py          run / attacker-view / fleet / discover / calibrate / logout
   analysis.py     busiest paths, exposure, weakest links
   risk.py         attack graphs, path/reach probabilities, distinct-user exposure
   sensitivity.py  Rank Held: rankings re-checked under varied calibrations
@@ -284,10 +295,12 @@ goodhound_enterprise/
   history.py      SQLite runs / paths / observations
   checkpoint.py   answers of the run in progress, for --resume
   report.py       stdout, md, csv, html, json
+  attacker.py     the attacker's view: likely paths from one starting point, and the fixes (attacker_report.py writes it)
   backends/       hunter (MCP + OAuth), rest (HMAC API token), demo (synthetic tenant), sharphound (collector output)
   fleet/          gateway (agents' read-only tools), agent loop, orchestrator, prompts, plan report
 tests/            unit tests + fake Hunter server (in-process and over HTTP) + scripted fake model
-docs/FEASIBILITY.md, docs/RISK_MODEL.md, docs/PLATFORMS.md, docs/FLEET.md
+docs/FEASIBILITY.md, docs/RISK_MODEL.md, docs/PLATFORMS.md, docs/FLEET.md,
+docs/ARTEX.md, docs/ATTACKER_VIEW.md
 ```
 
 Run the checks that CI runs (`.github/workflows/ci.yml`) with:

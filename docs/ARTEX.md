@@ -48,9 +48,9 @@ Attacks start on any platform by default, not only in Active Directory, and path
 - **Getting in.** Web flaws, exposed APIs, password reset pages, password spraying and stolen VPN profiles come before
   the first step of every path here. The tool assumes the attacker already holds one account, and every account is
   equally likely to be that one.
-- **Attacks that start from an application.** Paths cross service principals and other machine identities, but do not
-  start there. So the route a vendor's compromised application has into your tenant, as with ConnectWise, is not ranked.
-  This is the largest gap. BloodHound's own pathfinding shows it for one application.
+- **Attacks that start from an application, in `run`.** Its figures count people, so no path starts at a service principal.
+  The separate [attacker's view](ATTACKER_VIEW.md) does start there, and ranks the routes a vendor's compromised
+  application has into your tenant, as with ConnectWise. It covers Entra ID and Okta applications, not GitHub Apps.
 - **AWS.** There is no table for it. With `--platform auto,AWS`, paths cross the `AWS_` relationships the tenant knows, all at
   the default probability (0.7), and none start there.
 - **Attacks that need no Tier Zero.** Theft of customer records or mailboxes with an ordinary account is not a path to
@@ -65,6 +65,9 @@ goodhound-enterprise run --url https://YOUR-TENANT.bloodhoundenterprise.io
 
 # Nobody stops the attacker in time
 goodhound-enterprise run --url https://YOUR-TENANT.bloodhoundenterprise.io --detection 0
+
+# A vendor's application is compromised: which paths to close first
+goodhound-enterprise attacker-view --url https://YOUR-TENANT.bloodhoundenterprise.io --from-apps
 
 # Who can take over a vendor's application (its service principal)
 goodhound-enterprise run --url https://YOUR-TENANT.bloodhoundenterprise.io --include-users --target-objectid <objectid>

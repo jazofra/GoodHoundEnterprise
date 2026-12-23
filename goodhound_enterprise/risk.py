@@ -74,6 +74,15 @@ class Reach:
     exact: bool
 
 
+@dataclass(frozen=True)
+class RankedPath:
+    """One of the most likely paths of an attack graph (``AttackGraph.likeliest_paths``)."""
+
+    path: AttackPath
+    events: int  # bitmask over the graph's events: everything that has to go right
+    so_far: float  # chance that this path or a more likely one works
+
+
 class AttackGraph:
     """Attack paths visible from one start node, keyed by objectid, with per-edge probabilities."""
 
@@ -235,6 +244,59 @@ class AttackGraph:
         # A gate shared by several hops (one approver, one control) is won once, not once per hop.
         joint = math.prod(self._event_p[j] for j in range(len(self._event_p)) if events >> j & 1)
         return AttackPath(self.start, tuple(hops), cost, joint)
+
+    def likeliest_paths(self, limit: int, max_steps: int = 50_000) -> tuple[list[RankedPath], bool]:
+        """The ``limit`` most likely simple paths, best first, and whether the search was complete.
+
+        Best-first search on partial paths. The bound of a partial path is its own probability times the
+        best that could follow, with shared gates left out of what follows (they may already be won), so
+        it is never too low and paths come out in exact order. ``False``: stopped after ``max_steps``.
+        """
+        ahead = self._best_ahead()
+        start = self.start.objectid
+        heap: list[tuple] = [(-round(ahead[start], 12), 0, (), start, 0, 1.0)]
+        found: list[RankedPath] = []
+        steps = 0
+        while heap and len(found) < limit:
+            _, hops, taken, oid, events, p = heapq.heappop(heap)
+            if oid in self.terminals:
+                ranked = [self.edges[i] for i in taken]
+                path = AttackPath(self.start, tuple(map(self._hop, ranked)), sum(e.cost for e in ranked), p)
+                chances = [r.events for r in found] + [events]
+                found.append(RankedPath(path, events, _union_probability(chances, self._event_p)))
+                continue
+            steps += 1
+            if steps > max_steps:
+                return found, False
+            seen = {start, *(self.edges[i].dst for i in taken)}
+            for i in self.out.get(oid, ()):
+                e = self.edges[i]
+                if e.dst in seen or e.dst not in ahead:
+                    continue
+                new = self._edge_events[i] & ~events
+                q = p * math.prod(self._event_p[j] for j in _bits(new))
+                bound = -round(q * ahead[e.dst], 12)
+                heapq.heappush(heap, (bound, hops + 1, (*taken, i), e.dst, events | new, q))
+        return found, True
+
+    def _best_ahead(self) -> dict[str, float]:
+        """For every node, the best chance of getting from it to a target if every shared gate were won."""
+        shared = self.shared_gates
+        into: dict[str, list[tuple[str, float]]] = {}
+        for e in self.edges:
+            p = e.p * math.prod(q for gate, q in e.gates if gate not in shared)
+            into.setdefault(e.dst, []).append((e.src, p))
+        best = dict.fromkeys(self.terminals, 1.0)
+        heap = [(-1.0, oid) for oid in sorted(self.terminals)]
+        while heap:
+            negative, oid = heapq.heappop(heap)
+            if -negative < best[oid]:
+                continue
+            for src, p in into.get(oid, ()):
+                if src not in self.terminals and best[oid] * p > best.get(src, 0.0):
+                    best[src] = best[oid] * p
+                    heapq.heappush(heap, (-best[src], src))
+        return best
 
     def _enumerate(self, cap: int) -> None:
         paths: list[int] = []

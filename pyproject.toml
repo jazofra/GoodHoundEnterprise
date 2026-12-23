@@ -45,4 +45,5 @@ select = ["E", "F", "W", "B", "UP", "I"]
 
 [tool.ruff.lint.per-file-ignores]
 "goodhound_enterprise/report.py" = ["E501"]  # embedded HTML/CSS template
+"goodhound_enterprise/attacker_report.py" = ["E501"]  # embedded HTML template
 "goodhound_enterprise/fleet/report.py" = ["E501"]  # embedded HTML template

@@ -19,7 +19,7 @@ import re
 from collections.abc import Iterable, Sequence
 
 from .config import HUNTER_MAX_HOPS, HUNTER_MAX_LIMIT, HUNTER_MAX_LIST, Settings
-from .platforms import ACTIVE_DIRECTORY, Identity, platform_of_label
+from .platforms import ACTIVE_DIRECTORY, Identity, application_of_label, platform_of_label
 
 
 class UnsafeQueryError(ValueError):
@@ -67,11 +67,16 @@ def _start_conditions(settings: Settings, label: str, var: str = "s") -> list[st
         where += identity.conditions(var)
     if owner is not None:
         where += [c.where for c in owner.containers if c.label == label and c.where]
+    application = application_of_label(label)
+    if application is not None:
+        where += application.conditions(var)
     return where
 
 
 def _in_domain(settings: Settings, label: str) -> bool:
     """The domain filter only means something for AD objects (and for labels this tool does not know)."""
+    if application_of_label(label) is not None:
+        return False
     return bool(settings.domain_sid) and platform_of_label(label) in (ACTIVE_DIRECTORY, None)
 
 
@@ -283,6 +288,23 @@ def people(
 
 def node_by_objectid(objectid: str) -> str:
     return f"MATCH (n {{objectid: {literal(objectid)}}}) RETURN n LIMIT 1"
+
+
+def nodes_by_name(names: Sequence[str], limit: int = 10) -> str:
+    """Nodes with exactly one of these names (for what somebody typed, as typed and in capitals)."""
+    return f"MATCH (n) WHERE {in_lists('n.name', names)} RETURN n LIMIT {limit}"
+
+
+def target_applications(settings: Settings, label: str, after: str | None) -> str:
+    """One page of the applications of one kind that are targets themselves, ordered by objectid."""
+    application = application_of_label(label)
+    where = [f"s:{_label(settings.target_label)}", *(application.conditions("s") if application else ())]
+    if after is not None:
+        where.append(f"s.objectid > {literal(after)}")
+    return (
+        f"MATCH (s:{_label(label)}) WHERE {' AND '.join(where)} "
+        f"RETURN s ORDER BY s.objectid ASC LIMIT {HUNTER_MAX_LIMIT}"
+    )
 
 
 def inbound(objectid: str, kinds: Iterable[str], limit: int = HUNTER_MAX_LIMIT) -> str:

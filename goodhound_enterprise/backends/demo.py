@@ -240,6 +240,44 @@ def _add_entra_id(g: DemoGraph, helpdesk: DemoNode, domain_users: DemoNode, adm_
     g.link(team, "AZRoleEligible", pra)
     g.link(team, "AZResetPassword", cloud_admin)
     g.link(cloud_admin, "SyncedToADUser", adm_klee)
+    _add_applications(g, tenant, pra, team)
+
+
+def _add_applications(g: DemoGraph, tenant: DemoNode, role: DemoNode, team: DemoNode) -> None:
+    """Applications in Entra ID, for the attacker's view: two from vendors that lead to Tier Zero through
+    the tenant's own automation account, one from a vendor that is Tier Zero itself, and one that leads
+    nowhere. No person's path crosses them."""
+
+    def application(name: str, home: str, *, tier_zero: bool = False) -> DemoNode:
+        return g.add(
+            f"AZSP-{name.replace(' ', '-')}-DEMO",
+            f"{name}@CONTOSO",
+            "AZServicePrincipal",
+            tier_zero=tier_zero,
+            properties={
+                "tenantid": "AAAAAAAA-0000-4000-8000-000000000001",
+                "appownerorganizationid": f"{home}-0000-4000-8000-000000000001",
+                "serviceprincipaltype": "Application",
+            },
+        )
+
+    support = application("NORTHWIND REMOTE SUPPORT", "bbbbbbbb")
+    backup = application("FABRIKAM CLOUD BACKUP", "cccccccc")
+    survey = application("TAILWIND SURVEYS", "dddddddd")
+    directory = application("ADATUM DIRECTORY SYNC", "eeeeeeee", tier_zero=True)
+    automation = application("IDENTITY AUTOMATION", "aaaaaaaa")
+    backups = g.add("AZRG-BACKUP-DEMO", "RG-BACKUP@CONTOSO", "AZResourceGroup")
+    surveys = g.add("AZRG-SURVEYS-DEMO", "RG-SURVEYS@CONTOSO", "AZResourceGroup")
+    vm = g.add("AZVM-JOBS01-DEMO", "JOBS01@CONTOSO", "AZVM")
+    g.link(directory, "AZHasRole", role)
+    g.link(support, "AZMGAddSecret", automation)
+    g.link(support, "AZMGAddMember", team)
+    g.link(support, "AZContributor", backups)
+    g.link(backup, "AZContributor", backups)
+    g.link(backups, "AZContains", vm)
+    g.link(vm, "AZManagedIdentity", automation)
+    g.link(automation, "AZMGGrantRole", tenant)
+    g.link(survey, "AZContributor", surveys)
 
 
 def _add_okta(g: DemoGraph, staff: list[DemoNode], server_admins: DemoNode) -> None:
@@ -375,6 +413,7 @@ _TO_GROUPS = re.compile(
 )
 
 _NODE = re.compile(r"MATCH \(n \{objectid: '([^']+)'\}\) RETURN n")
+_BY_NAME = re.compile(r"MATCH \(n\) WHERE (\(?n\.name IN .+) RETURN n LIMIT")
 _VIEW_HOP = re.compile(r"-\[:(\w+)\]->\(n\d+ \{objectid: '([^']+)'\}\)")
 _INBOUND = re.compile(r"MATCH p=\(a\)-\[:([\w|]+)\]->\(n \{objectid: '([^']+)'\}\)")
 _OUTBOUND = re.compile(r"MATCH p=\(n \{objectid: '([^']+)'\}\)-\[:([\w|]+)\]->\(b\)")
@@ -625,6 +664,10 @@ class DemoExecutor:
                 key=lambda n: n.objectid,
             )
             return _graph(nodes[:limit])
+
+        if m := _BY_NAME.match(query):
+            names = set(_ID.findall(m.group(1)))
+            return _graph([n for n in g.nodes.values() if n.name in names][:limit])
 
         if m := _NODE.match(query):
             node = g.by_oid.get(m.group(1))

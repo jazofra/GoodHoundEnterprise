@@ -1,6 +1,7 @@
 """Command-line interface.
 
 goodhound-enterprise run --backend demo
+goodhound-enterprise attacker-view --backend demo --from-apps
 goodhound-enterprise discover --url https://acme.bloodhoundenterprise.io
 goodhound-enterprise run --url https://acme.bloodhoundenterprise.io -o stdout -o html
 goodhound-enterprise run --backend rest --url https://acme.bloodhoundenterprise.io   # BHE_TOKEN_ID / BHE_TOKEN_KEY
@@ -21,7 +22,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import __version__, calibration, history, report
+from . import __version__, attacker, attacker_report, calibration, history, report
 from .analysis import AnalysisResult, analyse
 from .backends.base import QueryError
 from .checkpoint import Checkpoint
@@ -157,6 +158,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     f.add_argument("--dry-run", action="store_true", help="Run the analysis and print the agent tasks; call no model")
 
+    _add_attacker(sub)
+
     disc = sub.add_parser("discover", help="Connect to Hunter MCP and list its tools, prompts and status")
     _add_connection(disc, backends=False)
     disc.add_argument("--json", type=Path, help="Also write the catalogue to this file")
@@ -193,6 +196,66 @@ def build_parser() -> argparse.ArgumentParser:
     logout.add_argument("-u", "--url", default=os.environ.get("BHE_URL"), required=os.environ.get("BHE_URL") is None)
     logout.add_argument("--token-dir", type=Path)
     return parser
+
+
+def _add_attacker(sub: Any) -> None:
+    p = sub.add_parser(
+        "attacker-view",
+        help="Rank the paths an automated attacker is most likely to complete from one starting point",
+        description="From an account, computer or application you name, or from every vendor application, list the "
+        "paths most likely to reach Tier Zero and the fixes that close most of them. Separate from run: it "
+        "changes no score and writes no history.",
+        epilog="See docs/ATTACKER_VIEW.md.",
+    )
+    _add_connection(p)
+    s = p.add_argument_group("Where the attacker starts")
+    s.add_argument(
+        "--from",
+        action="append",
+        dest="start_objects",
+        metavar="OBJECT",
+        help="Name or objectid of the account, computer, group or application that is lost (repeatable)",
+    )
+    s.add_argument(
+        "--from-apps",
+        nargs="?",
+        const="vendor",
+        choices=attacker.APP_CHOICES,
+        help="Start from applications that hold rights: vendor (default) = Entra ID applications registered in "
+        "another organization's tenant, not Microsoft's; all = every Entra ID and Okta application",
+    )
+    o = p.add_argument_group("Output")
+    o.add_argument(
+        "-o",
+        "--output-format",
+        action="append",
+        choices=attacker_report.FORMATS,
+        help="Repeatable. Default: stdout + html",
+    )
+    o.add_argument("-d", "--output-dir", type=Path, default=Path("ghe-reports"))
+    o.add_argument("-r", "--results", type=_count(1), default=5, help="Starting points listed, and fixes (default 5)")
+    o.add_argument(
+        "--paths", type=_count(1), default=5, help=f"Paths per starting point (default 5, at most {attacker.MAX_PATHS})"
+    )
+    q = p.add_argument_group("Analysis")
+    q.add_argument("-c", "--config", type=Path, action="append", help="TOML file, as for run (repeatable)")
+    q.add_argument("--max-hops", type=int, help=f"Hops per query (1-{HUNTER_MAX_HOPS}, Hunter limit)")
+    q.add_argument("--target-label", help="Label of the target zone (default Tag_Tier_Zero)")
+    q.add_argument(
+        "--detection",
+        type=float,
+        dest="per_action_detection",
+        help="Chance (0-1) that each attacker action is detected and stopped (default 0.05)",
+    )
+    q.add_argument(
+        "--platform", action="append", dest="platforms", metavar="NAME[,NAME]", help="As for run (default: auto)"
+    )
+    q.add_argument("--concurrency", type=_count(1), help="Parallel queries (default 4)")
+    q.add_argument("--rate-limit", type=float, help="Max queries per second (default 10)")
+    lg = p.add_argument_group("Logging")
+    lg.add_argument("-q", "--quiet", action="store_true")
+    lg.add_argument("-v", "--verbose", action="store_true")
+    lg.add_argument("--debug", action="store_true")
 
 
 def _add_run_args(run: argparse.ArgumentParser, *, default_formats: str) -> None:
@@ -418,11 +481,15 @@ def _open_checkpoint(args: argparse.Namespace, progress) -> Checkpoint | None:
     return checkpoint
 
 
-def _check_outputs(args: argparse.Namespace) -> None:
-    """Fail before the analysis, which can take hours, when its results could not be written."""
+def _check_output_dir(args: argparse.Namespace) -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     if not os.access(args.output_dir, os.W_OK):
         raise ValueError(f"Cannot write reports to {args.output_dir}")
+
+
+def _check_outputs(args: argparse.Namespace) -> None:
+    """Fail before the analysis, which can take hours, when its results could not be written."""
+    _check_output_dir(args)
     if not args.db_skip:
         history.check(args.db)
 
@@ -520,6 +587,38 @@ async def cmd_run(args: argparse.Namespace) -> int:
     async with open_executor(args, settings) as executor:
         source = CypherGraphSource(executor, settings)
         await _analyse(args, source, args.results, args.output_format or ["stdout", "html"], progress)
+    return 0
+
+
+async def cmd_attacker_view(args: argparse.Namespace) -> int:
+    if not args.start_objects and not args.from_apps:
+        raise ValueError("Choose where the attacker starts: --from NAME-OR-OBJECTID, or --from-apps")
+    if args.rate_limit is None and args.backend in ("demo", "sharphound"):
+        args.rate_limit = 0.0
+    settings = load_settings(
+        args.config,
+        max_hops=args.max_hops,
+        target_label=args.target_label,
+        per_action_detection=args.per_action_detection,
+        platforms=_names(args.platforms),
+        concurrency=args.concurrency,
+        rate_limit=args.rate_limit,
+    )
+    progress = _progress(args)
+    _check_output_dir(args)
+    async with open_executor(args, settings) as executor:
+        view = await attacker.attacker_view(
+            CypherGraphSource(executor, settings),
+            tenant=_tenant_name(args),
+            start_from=args.start_objects or [],
+            apps=args.from_apps,
+            results=args.results,
+            paths=args.paths,
+            progress=progress,
+        )
+    formats = [f for f in args.output_format or ["stdout", "html"] if not (args.quiet and f == "stdout")]
+    for path in attacker_report.emit(view, formats, args.output_dir):
+        progress(f"Wrote {path}")
     return 0
 
 
@@ -667,6 +766,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "run":
             return asyncio.run(cmd_run(args))
+        if args.command == "attacker-view":
+            return asyncio.run(cmd_attacker_view(args))
         if args.command == "fleet":
             return asyncio.run(cmd_fleet(args))
         if args.command == "discover":

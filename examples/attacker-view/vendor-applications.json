@@ -1,0 +1,228 @@
+{
+  "report": "attacker-view",
+  "tenant": "demo (CONTOSO.LOCAL)",
+  "generated_at": "2026-11-06T18:42:59+00:00",
+  "headline": "From NORTHWIND REMOTE SUPPORT@CONTOSO, an attacker who tries every visible path has a 95.1% chance of reaching Tier Zero. Close first: IDENTITY AUTOMATION@CONTOSO - AZMGGrantRole -> CONTOSO (ENTRA ID). It blocks 3 of the 5 listed paths and takes the average chance from 77.1% to 36.7%. Already Tier Zero, so no path is needed: ADATUM DIRECTORY SYNC@CONTOSO.",
+  "target_label": "Tag_Tier_Zero",
+  "per_action_detection": 0.05,
+  "applications": "vendor",
+  "applications_searched": 3,
+  "applications_left_out": {
+    "own": 1
+  },
+  "average_chance": 0.770763,
+  "starting_points": [
+    {
+      "name": "NORTHWIND REMOTE SUPPORT@CONTOSO",
+      "objectid": "AZSP-NORTHWIND-REMOTE-SUPPORT-DEMO",
+      "kind": "AZServicePrincipal",
+      "application_owner": "vendor",
+      "chance": 0.951223,
+      "chance_exact": true,
+      "visible_paths": 4,
+      "incomplete": false,
+      "hop_limited": false,
+      "paths": [
+        {
+          "path": "NORTHWIND REMOTE SUPPORT@CONTOSO - AZMGAddSecret -> IDENTITY AUTOMATION@CONTOSO - AZMGGrantRole -> CONTOSO (ENTRA ID)",
+          "hops": 2,
+          "path_probability": 0.731025,
+          "chance_so_far": 0.731025,
+          "edges": [
+            {
+              "source": "AZSP-NORTHWIND-REMOTE-SUPPORT-DEMO",
+              "kind": "AZMGAddSecret",
+              "target": "AZSP-IDENTITY-AUTOMATION-DEMO",
+              "probability": 0.855
+            },
+            {
+              "source": "AZSP-IDENTITY-AUTOMATION-DEMO",
+              "kind": "AZMGGrantRole",
+              "target": "AZTENANT-CONTOSO-DEMO",
+              "probability": 0.855
+            }
+          ],
+          "query": "MATCH p=(n0 {objectid: 'AZSP-NORTHWIND-REMOTE-SUPPORT-DEMO'})-[:AZMGAddSecret]->(n1 {objectid: 'AZSP-IDENTITY-AUTOMATION-DEMO'})-[:AZMGGrantRole]->(n2 {objectid: 'AZTENANT-CONTOSO-DEMO'}) RETURN p LIMIT 1"
+        },
+        {
+          "path": "NORTHWIND REMOTE SUPPORT@CONTOSO - AZContributor -> RG-BACKUP@CONTOSO - AZContains -> JOBS01@CONTOSO - AZManagedIdentity -> IDENTITY AUTOMATION@CONTOSO - AZMGGrantRole -> CONTOSO (ENTRA ID)",
+          "hops": 4,
+          "path_probability": 0.590303,
+          "chance_so_far": 0.816619,
+          "edges": [
+            {
+              "source": "AZSP-NORTHWIND-REMOTE-SUPPORT-DEMO",
+              "kind": "AZContributor",
+              "target": "AZRG-BACKUP-DEMO",
+              "probability": 0.8075
+            },
+            {
+              "source": "AZRG-BACKUP-DEMO",
+              "kind": "AZContains",
+              "target": "AZVM-JOBS01-DEMO",
+              "probability": 1.0
+            },
+            {
+              "source": "AZVM-JOBS01-DEMO",
+              "kind": "AZManagedIdentity",
+              "target": "AZSP-IDENTITY-AUTOMATION-DEMO",
+              "probability": 0.855
+            },
+            {
+              "source": "AZSP-IDENTITY-AUTOMATION-DEMO",
+              "kind": "AZMGGrantRole",
+              "target": "AZTENANT-CONTOSO-DEMO",
+              "probability": 0.855
+            }
+          ],
+          "query": "MATCH p=(n0 {objectid: 'AZSP-NORTHWIND-REMOTE-SUPPORT-DEMO'})-[:AZContributor]->(n1 {objectid: 'AZRG-BACKUP-DEMO'})-[:AZContains]->(n2 {objectid: 'AZVM-JOBS01-DEMO'})-[:AZManagedIdentity]->(n3 {objectid: 'AZSP-IDENTITY-AUTOMATION-DEMO'})-[:AZMGGrantRole]->(n4 {objectid: 'AZTENANT-CONTOSO-DEMO'}) RETURN p LIMIT 1"
+        },
+        {
+          "path": "NORTHWIND REMOTE SUPPORT@CONTOSO - AZMGAddMember -> AZURE PLATFORM TEAM@CONTOSO - AZRoleEligible -> PRIVILEGED ROLE ADMINISTRATOR@CONTOSO",
+          "hops": 2,
+          "path_probability": 0.568575,
+          "chance_so_far": 0.920885,
+          "edges": [
+            {
+              "source": "AZSP-NORTHWIND-REMOTE-SUPPORT-DEMO",
+              "kind": "AZMGAddMember",
+              "target": "AZGROUP-PLATFORM-DEMO",
+              "probability": 0.855
+            },
+            {
+              "source": "AZGROUP-PLATFORM-DEMO",
+              "kind": "AZRoleEligible",
+              "target": "AZROLE-PRA-DEMO",
+              "probability": 0.665
+            }
+          ],
+          "query": "MATCH p=(n0 {objectid: 'AZSP-NORTHWIND-REMOTE-SUPPORT-DEMO'})-[:AZMGAddMember]->(n1 {objectid: 'AZGROUP-PLATFORM-DEMO'})-[:AZRoleEligible]->(n2 {objectid: 'AZROLE-PRA-DEMO'}) RETURN p LIMIT 1"
+        },
+        {
+          "path": "NORTHWIND REMOTE SUPPORT@CONTOSO - AZMGAddMember -> AZURE PLATFORM TEAM@CONTOSO - AZResetPassword -> ADM.KLEE@CONTOSO.COM - SyncedToADUser -> ADM.KLEE@CONTOSO.LOCAL",
+          "hops": 3,
+          "path_probability": 0.493848,
+          "chance_so_far": 0.951223,
+          "edges": [
+            {
+              "source": "AZSP-NORTHWIND-REMOTE-SUPPORT-DEMO",
+              "kind": "AZMGAddMember",
+              "target": "AZGROUP-PLATFORM-DEMO",
+              "probability": 0.855
+            },
+            {
+              "source": "AZGROUP-PLATFORM-DEMO",
+              "kind": "AZResetPassword",
+              "target": "AZUSER-ADM.KLEE-DEMO",
+              "probability": 0.76
+            },
+            {
+              "source": "AZUSER-ADM.KLEE-DEMO",
+              "kind": "SyncedToADUser",
+              "target": "S-1-5-21-1004336348-1177238915-682003330-1106",
+              "probability": 0.76
+            }
+          ],
+          "query": "MATCH p=(n0 {objectid: 'AZSP-NORTHWIND-REMOTE-SUPPORT-DEMO'})-[:AZMGAddMember]->(n1 {objectid: 'AZGROUP-PLATFORM-DEMO'})-[:AZResetPassword]->(n2 {objectid: 'AZUSER-ADM.KLEE-DEMO'})-[:SyncedToADUser]->(n3 {objectid: 'S-1-5-21-1004336348-1177238915-682003330-1106'}) RETURN p LIMIT 1"
+        }
+      ]
+    },
+    {
+      "name": "FABRIKAM CLOUD BACKUP@CONTOSO",
+      "objectid": "AZSP-FABRIKAM-CLOUD-BACKUP-DEMO",
+      "kind": "AZServicePrincipal",
+      "application_owner": "vendor",
+      "chance": 0.590303,
+      "chance_exact": true,
+      "visible_paths": 1,
+      "incomplete": false,
+      "hop_limited": false,
+      "paths": [
+        {
+          "path": "FABRIKAM CLOUD BACKUP@CONTOSO - AZContributor -> RG-BACKUP@CONTOSO - AZContains -> JOBS01@CONTOSO - AZManagedIdentity -> IDENTITY AUTOMATION@CONTOSO - AZMGGrantRole -> CONTOSO (ENTRA ID)",
+          "hops": 4,
+          "path_probability": 0.590303,
+          "chance_so_far": 0.590303,
+          "edges": [
+            {
+              "source": "AZSP-FABRIKAM-CLOUD-BACKUP-DEMO",
+              "kind": "AZContributor",
+              "target": "AZRG-BACKUP-DEMO",
+              "probability": 0.8075
+            },
+            {
+              "source": "AZRG-BACKUP-DEMO",
+              "kind": "AZContains",
+              "target": "AZVM-JOBS01-DEMO",
+              "probability": 1.0
+            },
+            {
+              "source": "AZVM-JOBS01-DEMO",
+              "kind": "AZManagedIdentity",
+              "target": "AZSP-IDENTITY-AUTOMATION-DEMO",
+              "probability": 0.855
+            },
+            {
+              "source": "AZSP-IDENTITY-AUTOMATION-DEMO",
+              "kind": "AZMGGrantRole",
+              "target": "AZTENANT-CONTOSO-DEMO",
+              "probability": 0.855
+            }
+          ],
+          "query": "MATCH p=(n0 {objectid: 'AZSP-FABRIKAM-CLOUD-BACKUP-DEMO'})-[:AZContributor]->(n1 {objectid: 'AZRG-BACKUP-DEMO'})-[:AZContains]->(n2 {objectid: 'AZVM-JOBS01-DEMO'})-[:AZManagedIdentity]->(n3 {objectid: 'AZSP-IDENTITY-AUTOMATION-DEMO'})-[:AZMGGrantRole]->(n4 {objectid: 'AZTENANT-CONTOSO-DEMO'}) RETURN p LIMIT 1"
+        }
+      ]
+    }
+  ],
+  "already_target": [
+    {
+      "name": "ADATUM DIRECTORY SYNC@CONTOSO",
+      "objectid": "AZSP-ADATUM-DIRECTORY-SYNC-DEMO",
+      "kind": "AZServicePrincipal",
+      "application_owner": "vendor",
+      "chance": 0.0,
+      "chance_exact": true,
+      "visible_paths": 0,
+      "incomplete": false,
+      "hop_limited": false,
+      "paths": []
+    }
+  ],
+  "without_path": [],
+  "fixes": [
+    {
+      "step": 1,
+      "link": "IDENTITY AUTOMATION@CONTOSO - AZMGGrantRole -> CONTOSO (ENTRA ID)",
+      "source": "AZSP-IDENTITY-AUTOMATION-DEMO",
+      "kind": "AZMGGrantRole",
+      "target": "AZTENANT-CONTOSO-DEMO",
+      "listed_paths_blocked": 3,
+      "starts_closed": 1,
+      "chance_removed": 0.403756,
+      "chance_after": 0.367007,
+      "hint": "Remove RoleManagement.ReadWrite.Directory from the application; it can make itself an admin.",
+      "query": "MATCH p=(n0 {objectid: 'AZSP-IDENTITY-AUTOMATION-DEMO'})-[:AZMGGrantRole]->(n1 {objectid: 'AZTENANT-CONTOSO-DEMO'}) RETURN p LIMIT 1"
+    },
+    {
+      "step": 2,
+      "link": "NORTHWIND REMOTE SUPPORT@CONTOSO - AZMGAddMember -> AZURE PLATFORM TEAM@CONTOSO",
+      "source": "AZSP-NORTHWIND-REMOTE-SUPPORT-DEMO",
+      "kind": "AZMGAddMember",
+      "target": "AZGROUP-PLATFORM-DEMO",
+      "listed_paths_blocked": 2,
+      "starts_closed": 1,
+      "chance_removed": 0.367007,
+      "chance_after": 0.0,
+      "hint": "Replace the application's tenant-wide group write permission; make privileged groups role-assignable.",
+      "query": "MATCH p=(n0 {objectid: 'AZSP-NORTHWIND-REMOTE-SUPPORT-DEMO'})-[:AZMGAddMember]->(n1 {objectid: 'AZGROUP-PLATFORM-DEMO'}) RETURN p LIMIT 1"
+    }
+  ],
+  "assumptions": [
+    "This ranks the paths BloodHound sees. It does not predict what ARTEX or any other tool will do.",
+    "Assumption: the attacker tries every visible path and keeps going when one fails. Reports describe ARTEX this way; no published source says how it orders its next steps.",
+    "Assumption: each relationship is one chance. Repeating the same step does not raise it.",
+    "The attacker controls the starting point from the outset. How it was lost, and how long a path takes, is not scored.",
+    "The probabilities are this tool's calibration defaults or your configuration, not ARTEX data. Only paths to Tier Zero count: data the starting point can read directly is not in this report."
+  ],
+  "queries_sent": 18
+}
