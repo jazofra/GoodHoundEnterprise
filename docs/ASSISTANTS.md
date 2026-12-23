@@ -16,19 +16,28 @@ OpenAI Codex, OpenCode and Claude Code.
 | OpenCode | `.agents/skills/` | `.opencode/agents/*.md` | Yes |
 | Claude Code | `.claude/skills/` | `.claude/agents/*.md` | Yes |
 
-## Before you start
+## Try it without a tenant
 
-1. Clone this repository and install the package (see [Quick start](../README.md#quick-start)). Start the assistant in
-   the repository folder: it finds the skill and agents there and asks you to trust the folder.
-2. Have the Hunter beta enabled for your tenant, a BloodHound role of User, Power User or Administrator, and the
-   assistant approved for your BloodHound data. **The assistant sends attack-path data to the provider of the model
-   you pick.**
-3. Connect Hunter as below. Keep the name `bloodhound-hunter`, because the agents' tool lists refer to it. Hunter
-   uses OAuth: a browser opens, you approve the client in BloodHound, and no API key is needed. The approval
-   lasts 90 days.
+Clone this repository, install the package (see [Quick start](../README.md#quick-start)), start your assistant in the
+repository folder and ask:
 
-Hunter is optional. Without it, the assistant can still run the command line tool and explain its report, but it cannot check
-anything in BloodHound.
+> Use the goodhound-enterprise skill. Run a report on the demo tenant and tell me what to fix first.
+
+This needs no BloodHound and no sign-in, and shows whether the skill loads. The demo tenant is made up, so there is
+nothing for the agents to check in BloodHound.
+
+## Before you connect a tenant
+
+- **Access.** Hunter must be enabled for your tenant (it is in closed beta), and your BloodHound role must be User, Power
+  User or Administrator.
+- **Data.** The assistant sends attack-path data to the provider of the model you pick. Hunter's documentation asks
+  that the assistant is approved for your BloodHound data.
+- **Name.** Call the connection `bloodhound-hunter`, as in the commands below. The agents' tool lists refer to that name.
+- **Two sign-ins.** The assistant and the `goodhound-enterprise` command each open a browser once, and you approve
+  each of them in BloodHound. No API key is needed, and an approval lasts 90 days.
+
+Without the Hunter connection, the assistant can still run the command and explain its report. It cannot check
+whether a path still exists.
 
 ## GitHub Copilot
 
@@ -44,8 +53,8 @@ the server as connected. `/skills list` shows the skill and `/agent` the two age
 
 **VS Code.** The Copilot agent in VS Code reads the same user configuration (`~/.copilot/mcp-config.json`), so the
 command above covers it. Without the command line tool, run **Chat: Open Customizations** and add the server under
-**MCP Servers**, or copy `.mcp.json.example` to `.mcp.json` in the repository root and put your tenant in it. If the server needs
-a sign-in, choose **Authenticate** in its `...` menu.
+**MCP Servers**, or copy `.mcp.json.example` to `.mcp.json` in the repository root and put your tenant in it. If the
+server needs a sign-in, choose **Authenticate** in its `...` menu.
 
 - **The cloud agent on GitHub.com cannot use Hunter.** GitHub's documentation says it
   [does not support remote MCP servers that use OAuth](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/configure-mcp-servers).
@@ -89,17 +98,23 @@ Run `/mcp` to sign in. Copying `.mcp.json.example` to `.mcp.json` works too.
 
 The same requests work everywhere. Name the skill if the assistant does not pick it up by itself.
 
-- "Use the goodhound-enterprise skill to run a report on https://YOUR-TENANT.bloodhoundenterprise.io and tell me what
-  to fix first."
-- "Read the newest report in ghe-reports. Start one ghe-link-investigator per weakest link and one
-  ghe-path-validator per busiest path, then write the remediation plan."
+| Ask | What happens |
+|---|---|
+| "Use the goodhound-enterprise skill to run a report on https://YOUR-TENANT.bloodhoundenterprise.io and tell me what to fix first." | Runs the command and explains the result |
+| "Explain the newest report in ghe-reports. What changed since the last run?" | Reads the report, no BloodHound needed |
+| "Check the fixes in the newest report in BloodHound and write the remediation plan." | Starts one agent for each of the first 5 plan steps and the top 3 paths, re-checks their answers and writes the plan |
 
-The second request starts eight agents by default, and each one uses your model allowance. If the assistant cannot
-start agents, the skill tells it to investigate the same items one at a time.
+- **A large tenant can take hours.** Run `goodhound-enterprise run` in your own terminal and ask about the report
+  afterwards. `--resume` continues an interrupted run.
+- **The last request starts up to eight agents,** which all use your model allowance. If the assistant cannot start
+  agents, the skill has it check the same items one at a time.
+- **Reports describe how to attack your organisation.** Git ignores `ghe-reports/` and `.mcp.json` in this repository.
+  Take the same care anywhere else.
 
 ## Using it outside this repository
 
-Copy the `goodhound-enterprise` skill folder and the agent files to your personal folders:
+Copy the whole `goodhound-enterprise` skill folder, with its `references`, and the agent files to your personal
+folders:
 
 | Assistant | Skill | Agents |
 |---|---|---|
@@ -110,9 +125,9 @@ Copy the `goodhound-enterprise` skill folder and the agent files to your persona
 
 ## Other assistants
 
-Gemini CLI also reads `.agents/skills/`, and Cursor's documentation, now part of Grok Build's, says the same. They are not on Hunter's list of
-supported clients, so there are no agents or setup steps for them here. Any other assistant with a terminal can be
-told to follow `.agents/skills/goodhound-enterprise/SKILL.md`.
+Gemini CLI also reads `.agents/skills/`, and Cursor's documentation, now part of Grok Build's, says the same. They are
+not on Hunter's list of supported clients, so there are no agents or setup steps for them here. Any other assistant
+with a terminal can be told to follow `.agents/skills/goodhound-enterprise/SKILL.md`.
 
 ## What has been tested
 

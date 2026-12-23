@@ -2,10 +2,13 @@
 
 import importlib.util
 import json
+import re
 import tomllib
 from pathlib import Path
 
 import pytest
+
+from goodhound_enterprise.cli import build_parser
 
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("sync_assistants", ROOT / "tools" / "sync_assistants.py")
@@ -42,3 +45,37 @@ def test_agents_keep_the_instructions_and_only_read(name):
 def test_the_sample_connection_has_the_name_the_agents_use():
     sample = json.loads((ROOT / ".mcp.json.example").read_text("utf-8"))
     assert list(sample["mcpServers"]) == [sync.SERVER]
+
+
+SKILL = ROOT / ".claude" / sync.SKILL
+
+
+def test_the_skill_folder_is_complete():
+    text = (SKILL / "SKILL.md").read_text("utf-8")
+    linked = set(re.findall(r"\]\((references/[^)]+)\)", text))
+    assert linked == {path.relative_to(SKILL).as_posix() for path in (SKILL / "references").iterdir()}
+    for path in ("SKILL.md", *linked):
+        assert (ROOT / ".agents" / sync.SKILL / path).read_text("utf-8") == (SKILL / path).read_text("utf-8")
+
+
+def test_the_skill_names_options_and_report_fields_that_exist():
+    text = (SKILL / "SKILL.md").read_text("utf-8")
+    report = json.loads((ROOT / "examples/demo-report/2-after-fix.json").read_text("utf-8"))
+    for section in ("remediation_plan", "weakest_links", "busiest_paths"):
+        assert f"`{section}`" in text and report[section][0]["query"]
+    assert "comparable" in report["history"] and "estimate" in report["remediation_plan"][0]
+    assert list(report).index("all_paths") > list(report).index("remediation_plan")
+
+    command = re.search(r"^goodhound-enterprise (run .*)$", text, re.M)
+    assert command is not None
+    base = command[1].split()
+    extras = (
+        ["--start-from", "AD"],
+        ["--platform", "AD"],
+        ["--backend", "sharphound", "--data", "x.zip"],
+        ["--resume"],
+    )
+    for extra in extras:
+        assert " ".join(extra[:2]) in text
+        build_parser().parse_args(base + extra)
+    build_parser().parse_args(["fleet", "--backend", "demo", "--dry-run"])

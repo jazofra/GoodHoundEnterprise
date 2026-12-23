@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SKILL = "skills/goodhound-enterprise/SKILL.md"
+SKILL = Path("skills/goodhound-enterprise")
 AGENTS = ("ghe-link-investigator", "ghe-path-validator")
 # The name the Hunter connection must have: the agents' tool lists refer to it.
 SERVER = "bloodhound-hunter"
@@ -61,15 +61,26 @@ def opencode_agent(name: str, description: str, body: str) -> str:
     )
 
 
+def reference(name: str, body: str) -> str:
+    """The instructions as part of the skill, for assistants that cannot start agents."""
+    return f"<!-- {notice(name)} -->\n\n{body}"
+
+
 def generated() -> dict[Path, str]:
     """Every generated file and its content, by path relative to the repository."""
-    files = {Path(".agents") / SKILL: (ROOT / ".claude" / SKILL).read_text(encoding="utf-8")}
+    source = ROOT / ".claude" / SKILL
+    written_by_hand = (Path("SKILL.md"), Path("references/by-hand.md"))
+    skill = {path: (source / path).read_text(encoding="utf-8") for path in written_by_hand}
+    files: dict[Path, str] = {}
     for name in AGENTS:
         fields, body = split_agent((ROOT / f".claude/agents/{name}.md").read_text(encoding="utf-8"))
         args = (name, fields["description"], body)
         files[Path(f".github/agents/{name}.agent.md")] = copilot_agent(*args)
         files[Path(f".codex/agents/{name}.toml")] = codex_agent(*args)
         files[Path(f".opencode/agents/{name}.md")] = opencode_agent(*args)
+        path = Path(f"references/{name.removeprefix('ghe-')}.md")
+        skill[path] = files[Path(".claude") / SKILL / path] = reference(name, body)
+    files |= {Path(".agents") / SKILL / path: content for path, content in skill.items()}
     return files
 
 

@@ -116,8 +116,8 @@ failure shows in the report.
 
 Analysts working in GitHub Copilot, OpenAI Codex, OpenCode or Claude Code with Hunter connected can use two agents
 instead of this command: `ghe-link-investigator` and `ghe-path-validator`. They share the session's single Hunter
-connection. The `goodhound-enterprise` skill (§5) tells the main session to start them, re-check their cards, and
-write the plan. They run on the assistant's own model and need no Anthropic API key.
+connection. The `goodhound-enterprise` skill (§3) tells the main session to start them on the remediation plan's first
+steps and the busiest paths, re-check their cards, and write the plan. They run on the assistant's own model and need no Anthropic API key.
 [ASSISTANTS.md](ASSISTANTS.md) has the setup.
 
 ## Claude Managed Agents (not built here)
