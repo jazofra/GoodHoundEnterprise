@@ -12,3 +12,4 @@ goodhound-enterprise.checkpoint.db
 .mypy_cache/
 .ruff_cache/
 ghe-reports/
+.mcp.json

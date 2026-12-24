@@ -248,18 +248,18 @@ goodhound-enterprise fleet --url https://YOUR-TENANT.bloodhoundenterprise.io
 
 The agents investigate rather than count: paths and members are still counted by the deterministic
 engine, so the numbers stay reproducible. [docs/FLEET.md](docs/FLEET.md) covers the design, cost and
-safety controls, and the Claude Code subagent alternative.
+safety controls. The `fleet` command only works with Claude; for other models, see [Agentic mode](#agentic-mode).
 
 ## Agentic mode
 
-[`.claude/skills/goodhound-enterprise/SKILL.md`](.claude/skills/goodhound-enterprise/SKILL.md)
-teaches an MCP client the same method. It is meant for Claude Code connected to
-Hunter (see `.mcp.json.example`). The agent turns the CLI's JSON into a
-remediation plan, digs into individual paths with Hunter's typed tools, and falls
-back to doing the analysis by hand when the CLI is not available. Two subagents,
-`ghe-link-investigator` and `ghe-path-validator` in `.claude/agents/`, let Claude
-Code fan the investigation out in parallel over the session's single Hunter
-connection.
+A bundled skill teaches an assistant the same method, on whichever model you pick there. It works in GitHub Copilot,
+OpenAI Codex, OpenCode and Claude Code. The assistant turns the CLI's JSON into a remediation plan, digs into
+individual paths with Hunter's typed tools, and falls back to doing the analysis by hand when the CLI is not
+available. Two agents, `ghe-link-investigator` and `ghe-path-validator`, let it hand out the investigation over the
+session's single Hunter connection.
+
+[docs/ASSISTANTS.md](docs/ASSISTANTS.md) has the setup for each assistant, what has been tested and what has not.
+The source files are in `.claude/`; `python tools/sync_assistants.py` writes the copies for the others.
 
 ## Layout
 
@@ -281,7 +281,8 @@ goodhound_enterprise/
   backends/       hunter (MCP + OAuth), rest (HMAC API token), demo (synthetic tenant), sharphound (collector output)
   fleet/          gateway (agents' read-only tools), agent loop, orchestrator, prompts, plan report
 tests/            unit tests + fake Hunter server (in-process and over HTTP) + scripted fake model
-docs/FEASIBILITY.md, docs/RISK_MODEL.md, docs/PLATFORMS.md, docs/FLEET.md
+tools/            sync_assistants.py: the skill and agents in each assistant's format
+docs/FEASIBILITY.md, docs/RISK_MODEL.md, docs/PLATFORMS.md, docs/FLEET.md, docs/ASSISTANTS.md
 ```
 
 Run the checks that CI runs (`.github/workflows/ci.yml`) with:
