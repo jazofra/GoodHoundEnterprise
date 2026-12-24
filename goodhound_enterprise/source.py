@@ -387,7 +387,7 @@ class CypherGraphSource:
             except Exception as exc:  # rejected, or too slow for the backend's deadline
                 log.warning("The direct-rights query failed (%s); asking for every %s instead", str(exc)[:200], label)
                 async for nodes in self.iter_start_pages(label, after):
-                    yield await asyncio.gather(*(self._first_hops(n, label, kinds) for n in nodes))
+                    yield await asyncio.gather(*(self.first_hops(n, label, kinds) for n in nodes))
                 return
             page = _holders(graph, label)
             full = len(graph.edges) >= HUNTER_MAX_LIMIT  # one row per relationship
@@ -402,7 +402,8 @@ class CypherGraphSource:
                 return
             after = page[-1][0].objectid
 
-    async def _first_hops(self, node: Node, label: str, kinds: Collection[str]) -> Rights:
+    async def first_hops(self, node: Node, label: str, kinds: Collection[str]) -> Rights:
+        """One identity and the relationships of these kinds it holds itself."""
         try:
             graph = await self.query(cypher.first_hops(self.settings, node.objectid, label, kinds))
         except QueryError as exc:

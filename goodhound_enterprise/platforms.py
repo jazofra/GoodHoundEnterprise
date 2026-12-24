@@ -55,6 +55,33 @@ class Identity:
 
 
 @dataclass(frozen=True)
+class Application:
+    """A node kind that stands for software with an account of its own. Nobody is counted there, so
+    ``run`` does not start from it; the attacker's view does (see ``attacker``)."""
+
+    label: str
+    #: Cypher conditions, with ``{v}`` for the variable.
+    where: tuple[str, ...] = ()
+    #: Whether an attacker could use this one, from its properties.
+    usable: Callable[[Mapping[str, Any]], bool] = field(default=lambda props: True, compare=False)
+    #: Whose it is, from its properties: one of the ``OWNER_`` values.
+    owner: Callable[[Mapping[str, Any]], str] = field(default=lambda props: OWNER_UNKNOWN, compare=False)
+
+    def conditions(self, var: str) -> list[str]:
+        return [w.format(v=var) for w in self.where]
+
+
+OWNER_VENDOR = "vendor"  # registered in somebody else's tenant: a breach there reaches this one
+OWNER_OWN = "own"
+OWNER_MICROSOFT = "Microsoft"
+OWNER_UNKNOWN = "unknown"
+
+#: The tenants that own Microsoft's first-party applications (Microsoft Learn, "Verify first-party
+#: Microsoft applications in sign-in reports").
+MICROSOFT_TENANTS = frozenset({"f8cdef31-a31e-4b4a-93e4-5f571e91255a", "72f988bf-86f1-41af-91ab-2d7cd011db47"})
+
+
+@dataclass(frozen=True)
 class Platform:
     name: str
     title: str
@@ -75,6 +102,8 @@ class Platform:
     markers: tuple[str, ...] = ()
     #: Nothing leads out of this platform: its nodes only matter when one of them is a target.
     sink: bool = False
+    #: Applications that hold rights here (start nodes of the attacker's view only).
+    applications: tuple[Application, ...] = ()
 
     def owns_kind(self, kind: str) -> bool:
         """Whether a relationship kind belongs to this platform."""
@@ -91,6 +120,27 @@ class Platform:
 
 def _enabled(props: Mapping[str, Any]) -> bool:
     return props.get("enabled") is not False
+
+
+def _entra_owner(props: Mapping[str, Any]) -> str:
+    """A service principal names the tenant its application is registered in."""
+    home, tenant = (str(props.get(k) or "").lower() for k in ("appownerorganizationid", "tenantid"))
+    if "-" not in home:  # not recorded, as for legacy service principals
+        return OWNER_UNKNOWN
+    if home in MICROSOFT_TENANTS and home != tenant:
+        return OWNER_MICROSOFT
+    if not tenant:
+        return OWNER_UNKNOWN
+    return OWNER_OWN if home == tenant else OWNER_VENDOR
+
+
+def _entra_application(props: Mapping[str, Any]) -> bool:
+    # A managed identity is a resource's account: it has no credentials that could be stolen elsewhere.
+    return _enabled(props) and str(props.get("serviceprincipaltype") or "").lower() != "managedidentity"
+
+
+def _okta_application(props: Mapping[str, Any]) -> bool:
+    return str(props.get("status") or "ACTIVE").upper() == "ACTIVE"
 
 
 def _vault_user(props: Mapping[str, Any]) -> bool:
@@ -166,6 +216,11 @@ AZURE = Platform(
     containers=(Container("AZGroup"), Container("AZRole")),
     membership=("AZMemberOf", "AZHasRole"),
     markers=("AZTenant",),
+    applications=(
+        Application(
+            "AZServicePrincipal", ("({v}.enabled IS NULL OR {v}.enabled = true)",), _entra_application, _entra_owner
+        ),
+    ),
 )
 
 OKTA = Platform(
@@ -227,6 +282,7 @@ OKTA = Platform(
     membership=("Okta_MemberOf",),
     direct_rights=True,
     markers=("Okta_Organization",),
+    applications=(Application("Okta_Application", (), _okta_application),),
 )
 
 GITHUB = Platform(
@@ -472,6 +528,35 @@ def platform_of_label(label: str) -> Platform | None:
     return next((p for p in PLATFORMS if label in p.labels), None)
 
 
+def application_of_label(label: str) -> Application | None:
+    """The kind of application this node kind is, if it is one."""
+    return next((a for p in PLATFORMS for a in p.applications if a.label == label), None)
+
+
+#: Relationships that say what an object is or where it lives. They carry an attacker onwards, but nobody
+#: can take them away without removing the object, so they are not a fix.
+NOT_REMOVABLE: frozenset[str] = frozenset(
+    {
+        "Contains",
+        "AZContains",
+        "AZRunsAs",
+        "Okta_Contains",
+        "Okta_RealmContains",
+        "Okta_AgentMemberOf",
+        "Okta_AgentPoolFor",
+        "Okta_KeyOf",
+        "Okta_SecretOf",
+        "GH_Owns",
+        "GH_InheritedFrom",
+        "GH_InstalledAs",
+        "CyberArk_Contains",
+        "MSSQL_Contains",
+        "MSSQL_HostFor",
+        "HostsNetworkShare",
+        "HasNetworkShare",
+    }
+)
+
 # --------------------------------------------------------------------------
 # One person, several accounts
 # --------------------------------------------------------------------------
@@ -522,6 +607,14 @@ EXTENSION_HINTS: dict[str, str] = {
     "AZOwner": "Remove the Owner role assignment, or move it to a narrower scope.",
     "AZUserAccessAdministrator": "Remove the User Access Administrator role assignment.",
     "AZExecuteCommand": "Restrict who can run commands on VMs that hold privileged identities.",
+    "AZMGGrantRole": "Remove RoleManagement.ReadWrite.Directory from the application; it can make itself an admin.",
+    "AZMGGrantAppRoles": "Remove AppRoleAssignment.ReadWrite.All from the application.",
+    "AZMGAddMember": "Replace the application's tenant-wide group write permission; make privileged groups "
+    "role-assignable.",
+    "AZMGAddOwner": "Remove the application's tenant-wide write permission; let it own only what it manages.",
+    "AZMGAddSecret": "Replace Application.ReadWrite.All with Application.ReadWrite.OwnedBy.",
+    "AZContributor": "Remove the Contributor role assignment, or move it to a narrower scope.",
+    "AZVMContributor": "Remove the role assignment, or move VMs with privileged identities out of its scope.",
     "AZManagedIdentity": "Reduce the managed identity's roles to what the workload needs.",
     "CyberArk_HasAccessTo": "Remove the safe/account permission, or move the account to a dual-control platform.",
     "CyberArk_CanGrantAccessTo": "Remove Manage Safe Members from non-Tier Zero identities.",

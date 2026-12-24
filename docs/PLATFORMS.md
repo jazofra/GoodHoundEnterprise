@@ -50,6 +50,7 @@ get the best chance among all of them.
 - If the backend rejects the account-link conditions, the run counts accounts instead and says so ("Accounts, not
   people").
 - Applications, tokens, agents and other machine identities are not people. Paths cross them, but do not start there.
+  The separate [attacker's view](ATTACKER_VIEW.md) can start from applications.
 
 **Shares are an end, not a way through.** ShareHound's graph stops at the files: it does not know what is inside them.
 A share or file therefore only matters when it is a target. Add the ones that hold secrets to Tier Zero, or ask about
