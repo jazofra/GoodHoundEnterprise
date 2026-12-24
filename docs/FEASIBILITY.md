@@ -121,8 +121,8 @@ as an authenticated transport for Cypher.
   cannot use and which may change during the beta. It also sends thousands of
   calls.
 
-**B. Agentic: an MCP client such as Claude Code plus Hunter plus the bundled
-skill** (`.claude/skills/goodhound-enterprise`).
+**B. Agentic: an MCP client such as GitHub Copilot or Claude Code plus Hunter plus the
+bundled skill** (see [ASSISTANTS.md](ASSISTANTS.md)).
 
 - **Pros:** it can use Hunter's typed tools, BHE's own remediation text and
   Explore links. It can explain the findings and investigate follow-up
