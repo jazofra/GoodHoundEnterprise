@@ -391,6 +391,7 @@ _PEOPLE = re.compile(
 )
 _HAS_NODES = re.compile(r"MATCH \(n:(\w+)\)(?: WHERE \((n:\w+(?: OR n:\w+)*)\))? RETURN n LIMIT 1$")
 _ID_LIST = r"\[(?:'(?:\\.|[^'\\])*'(?:, )?)*\]"
+_IN_DOMAIN = re.compile(r"u\.domainsid = '([^']+)'")
 _ID = re.compile(r"'((?:\\.|[^'\\])*)'")
 
 #: The conditions ``cypher.py`` writes on one node. ``v`` is its variable.
@@ -477,6 +478,11 @@ def _condition(g: DemoGraph, m: re.Match[str]) -> Test:
     return lambda n: n.tier_zero if label == TZ else n.kind == label
 
 
+#: How long before a run the demo tenant's sessions were last seen. The sample reports in ``examples/`` use the
+#: same age, so a run of the demo prints the numbers they show.
+DEMO_SESSION_AGE = timedelta(hours=20, minutes=42, seconds=59)
+
+
 class DemoExecutor:
     name = "demo"
 
@@ -493,6 +499,18 @@ class DemoExecutor:
             return lambda nid: self.g.nodes[nid].tier_zero
         target = self.g.by_oid.get(target_oid)
         return lambda nid: target is not None and nid == target.id
+
+    def _users(self, query: str) -> set[int]:
+        """Enabled users outside Tier Zero, in the domain the query asks for."""
+        domain = _IN_DOMAIN.search(query)
+        return {
+            n.id
+            for n in self.g.nodes.values()
+            if n.kind == "User"
+            and n.enabled
+            and not n.tier_zero
+            and (domain is None or _properties(n).get("domainsid") == domain.group(1))
+        }
 
     def _members(self, group_ids: set[int], max_hops: int) -> set[int]:
         seen, users = set(group_ids), set()
@@ -564,8 +582,7 @@ class DemoExecutor:
         g = self.g
 
         if "RETURN count(u) AS total" in query:
-            total = sum(1 for n in g.nodes.values() if n.kind == "User" and n.enabled and not n.tier_zero)
-            return _graph([], literals=[("total", total)])
+            return _graph([], literals=[("total", len(self._users(query)))])
 
         if query.startswith("MATCH (d:Domain)"):
             return _graph([n for n in g.nodes.values() if n.kind == "Domain"][:limit])
@@ -575,6 +592,8 @@ class DemoExecutor:
 
         if m := _HAS_NODES.match(query):
             label, others = m.groups()
+            if label == TZ and not others:
+                return _graph([n for n in g.nodes.values() if n.tier_zero][:1])
             wanted = {o.removeprefix("n:") for o in others.split(" OR ")} if others else {label}
             return _graph([n for n in g.nodes.values() if n.kind in wanted and (n.tier_zero or not others)][:1])
 
@@ -764,7 +783,7 @@ class DemoExecutor:
         if "AS users" in query:
             ids = [i for lst in re.findall(r"IN \[(.*?)\]", query) for i in re.findall(r"'([^']+)'", lst)]
             group_ids = {g.by_oid[i].id for i in ids if i in g.by_oid}
-            return _graph([], literals=[("users", len(self._members(group_ids, 10)))])
+            return _graph([], literals=[("users", len(self._members(group_ids, 10) & self._users(query)))])
 
         raise QueryError(f"The demo backend does not understand this query: {query}")
 

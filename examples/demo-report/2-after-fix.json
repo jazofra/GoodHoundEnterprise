@@ -800,6 +800,7 @@
       ]
     ],
     "rerouted_paths": 0,
+    "returned_paths": 0,
     "previous_run_at": "2026-11-06T18:42:59+00:00",
     "previous_users_with_path": 386,
     "previous_exposure": 38.97,

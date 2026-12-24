@@ -801,6 +801,13 @@ async def analyse(
     progress(f"Counting the people an attack can start from ({', '.join(p.title for p in starts)})")
     domains, _ = await asyncio.gather(source.domains(), people.survey())
     total_users = people.total
+    if not total_users:
+        # Going on would end in "no paths": good news that nothing supports.
+        scope = f" in domain {settings.domain_sid}" if settings.domain_sid else ""
+        raise QueryError(
+            f"No enabled account outside {settings.target_label} was found to start from{scope} "
+            f"({', '.join(p.title for p in starts)}): check the tenant, --domain-sid and --start-from"
+        )
     if target is not None:
         held = next((c.label for p in starts for c in p.containers if target.is_a(c.label)), None)
         if held is not None:
@@ -822,6 +829,9 @@ async def analyse(
         for oid, graph in accounts.items():
             owner = next(p.identity for p in own_rights if p.identity and graph.start.is_a(p.identity.label))
             found[oid] = (graph, owner.label)
+
+    if not found and target is None and not (await source.query(cypher.has_nodes([settings.target_label]))).nodes:
+        raise QueryError(f"Nothing in the tenant is tagged {settings.target_label}: there is no target to look for")
 
     for oid, (_, label) in found.items():
         people.register(oid, label)

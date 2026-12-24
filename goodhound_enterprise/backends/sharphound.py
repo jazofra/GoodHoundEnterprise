@@ -30,7 +30,7 @@ import json
 import zipfile
 from collections.abc import Iterable, Iterator
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from .demo import DemoGraph, DemoNode
 
@@ -105,23 +105,45 @@ CLIENT_AUTH_EKUS = frozenset(
 )
 
 
+def _parse(fh: IO[str], name: str) -> dict[str, Any]:
+    try:
+        doc = json.load(fh)
+    except ValueError as exc:  # not JSON, or not text
+        raise ValueError(f"{name} is not a SharpHound JSON file: {exc}") from None
+    if not isinstance(doc, dict):
+        raise ValueError(f"{name} is not a SharpHound JSON file")
+    return doc
+
+
 def _documents(paths: Iterable[str | Path]) -> Iterator[dict[str, Any]]:
     """Every SharpHound JSON document in the given zips, folders and files."""
     for raw in paths:
         path = Path(raw)
+        if not path.exists():
+            raise FileNotFoundError(f"No SharpHound data at {path}")
         if path.is_dir():
             yield from _documents(sorted(p for p in path.iterdir() if p.suffix.lower() in (".json", ".zip")))
         elif path.suffix.lower() == ".zip":
+            if not zipfile.is_zipfile(path):
+                raise ValueError(f"{path} is not a zip file")
             with zipfile.ZipFile(path) as archive:
                 for name in sorted(archive.namelist()):
                     if name.lower().endswith(".json"):
-                        with archive.open(name) as fh:
-                            yield json.load(io.TextIOWrapper(fh, encoding="utf-8-sig"))
-        elif path.exists():
-            with path.open(encoding="utf-8-sig") as fh:
-                yield json.load(fh)
+                        with archive.open(name) as raw_fh:
+                            yield _parse(io.TextIOWrapper(raw_fh, encoding="utf-8-sig"), f"{path}: {name}")
         else:
-            raise FileNotFoundError(f"No SharpHound data at {path}")
+            with path.open(encoding="utf-8-sig") as fh:
+                yield _parse(fh, str(path))
+
+
+def _merge(old: Any, new: Any) -> Any:
+    """One object seen in two collections, such as repeated session loops: lists are joined, and the
+    later value wins elsewhere, unless that collection did not gather it."""
+    if isinstance(old, dict) and isinstance(new, dict):
+        return {**old, **{k: _merge(old[k], v) if k in old else v for k, v in new.items()}}
+    if isinstance(old, list) and isinstance(new, list):
+        return old + [item for item in new if item not in old]
+    return old if new is None else new
 
 
 def _rid(sid: str) -> str:
@@ -154,6 +176,8 @@ class _Loader:
                 if not oid:
                     continue
                 if kind in KINDS:
+                    if oid in self.objects:
+                        record = _merge(self.objects[oid][1], record)
                     self.objects[oid] = (kind, record)
                     if kind == "domains":
                         self.domain_names[oid] = record.get("Properties", {}).get("name", oid)
@@ -179,6 +203,7 @@ class _Loader:
             domain = oid.split("-S-", 1)[0]
             name = f"{WELL_KNOWN_NAMES.get(wk, wk)}@{domain}"
             kind = kind or "Group"
+            props["domainsid"] = next((sid for sid, known in self.domain_names.items() if known == domain), None)
         node = DemoNode(
             len(self.g.nodes) + 1,
             oid,
@@ -273,18 +298,22 @@ class _Loader:
             self.link(f"{domain_sid}-{rid}", "MemberOf", authenticated)
         self.link(authenticated, "MemberOf", everyone)
 
-    def _groups_of(self, oid: str) -> set[str]:
+    @staticmethod
+    def _groups_of(oid: str, parents: dict[str, list[str]]) -> set[str]:
         """oid and every group it is nested in."""
         seen, stack = {oid}, [oid]
         while stack:
-            cur = stack.pop()
-            for src, kind, dst in self.edges:
-                if src == cur and kind == "MemberOf" and dst not in seen:
-                    seen.add(dst)
-                    stack.append(dst)
+            for group in parents.get(stack.pop(), ()):
+                if group not in seen:
+                    seen.add(group)
+                    stack.append(group)
         return seen
 
     def _esc1(self) -> None:
+        parents: dict[str, list[str]] = {}
+        for src, kind, dst in self.edges:
+            if kind == "MemberOf":
+                parents.setdefault(src, []).append(dst)
         for ca in self.cas:
             ca_enroll = {
                 ace["PrincipalSID"]
@@ -313,7 +342,7 @@ class _Loader:
                 for ace in template.get("Aces") or []:
                     if ace.get("RightName") in ("Enroll", "AllExtendedRights", "GenericAll"):
                         principal = ace["PrincipalSID"]
-                        if everyone or self._groups_of(principal) & ca_enroll:
+                        if everyone or self._groups_of(principal, parents) & ca_enroll:
                             self.link(principal, "ADCSESC1", domain)
 
     def _tier_zero(self) -> None:

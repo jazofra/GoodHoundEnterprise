@@ -49,6 +49,13 @@ def sign_request(
     }
 
 
+def _json(resp: Any) -> Any:
+    try:
+        return resp.json()
+    except ValueError:
+        return None
+
+
 class RestExecutor:
     name = "rest"
 
@@ -64,6 +71,7 @@ class RestExecutor:
     ) -> None:
         import httpx2
 
+        self._transport_error = httpx2.HTTPError
         if "://" not in base_url:
             base_url = f"https://{base_url}"
         self.base_url = base_url.rstrip("/")
@@ -77,14 +85,22 @@ class RestExecutor:
         headers = sign_request(
             self.token_id, self.token_key, "POST", CYPHER_PATH, body, self._clock() if self._clock else None
         )
-        resp = await self._http.post(self.base_url + CYPHER_PATH, content=body, headers=headers)
-        if resp.status_code == 404:
+        try:
+            resp = await self._http.post(self.base_url + CYPHER_PATH, content=body, headers=headers)
+        except self._transport_error as exc:  # retried by the source
+            raise ConnectionError(f"Cannot reach {self.base_url}: {exc or type(exc).__name__}") from exc
+        answer = _json(resp)
+        if resp.status_code == 404 and isinstance(answer, dict) and "errors" in answer:
             return EMPTY  # BloodHound answers "no results" with 404
         if resp.status_code == 429 or resp.status_code >= 500:
-            raise RuntimeError(f"BHE API {resp.status_code}: {resp.text[:200]}")  # retried by the source
+            raise ConnectionError(f"BHE API {resp.status_code}: {resp.text[:200]}")  # retried by the source
         if resp.status_code >= 400:
             raise QueryError(f"BHE API {resp.status_code}: {resp.text[:500]}\nQuery: {query}")
-        return resp.json()
+        if resp.status_code >= 300 or answer is None:  # a login page or a proxy, not the API
+            raise QueryError(
+                f"{self.base_url} did not answer like the BloodHound API ({resp.status_code}): check --url"
+            )
+        return answer
 
     async def aclose(self) -> None:
         await self._http.aclose()
