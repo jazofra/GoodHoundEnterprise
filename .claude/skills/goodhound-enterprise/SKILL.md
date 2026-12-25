@@ -1,6 +1,6 @@
 ---
 name: goodhound-enterprise
-description: Prioritise BloodHound Enterprise attack paths the GoodHound way (busiest paths to Tier Zero, weakest links, risk score, trend vs. last report) with the goodhound-enterprise command and the BloodHound Hunter MCP server. Use when the user asks which attack paths to fix first, for a GoodHound-style report, for "weakest links"/choke points, or to run, explain or compare a goodhound-enterprise report, or to check its fixes.
+description: Prioritise BloodHound Enterprise attack paths the GoodHound way (busiest paths to Tier Zero, weakest links, risk score, trend vs. last report) with the goodhound-enterprise command and the BloodHound Hunter MCP server. Use when the user asks which attack paths to fix first, for a GoodHound-style report, for "weakest links"/choke points, or to run, explain or compare a goodhound-enterprise report, to check its fixes, or to see what an attacker could reach from one lost account or a breached vendor's application.
 ---
 
 # GoodHound Enterprise
@@ -17,6 +17,7 @@ You explain the results, check the top items and write the plan. You do not reco
 | To know what to fix first, or a new report | §1, §2 |
 | An existing report explained or compared | §2 |
 | The fixes checked, or a full remediation plan | §2, then §3 |
+| To know what one lost account, computer or vendor application leads to | §1, "One starting point" |
 | An analysis without the command | [references/by-hand.md](references/by-hand.md), then §2 |
 
 ## 1. Get a report
@@ -38,6 +39,18 @@ goodhound-enterprise run --url https://TENANT.bloodhoundenterprise.io -o md -o j
   attacks start in AD, or `--platform AD` to leave the other platforms out.
 - **No tenant.** `--backend sharphound --data PATH` reads SharpHound output instead of a tenant, and `--backend demo` is
   a made-up tenant.
+
+**One starting point.** When the user asks what an attacker could do from one account, computer or application, or after
+a vendor's breach, run the separate attacker's view instead. It changes no score of `run`:
+
+```bash
+goodhound-enterprise attacker-view --url https://TENANT.bloodhoundenterprise.io --from-apps -o md -o json -o html -d ghe-reports
+```
+
+`--from-apps` starts from vendors' Entra ID applications; use `--from "NAME"` for one object. Explain its
+`*_AttackerView.md` file: the headline, then the fixes in order, then any starting point whose search was cut short. Its
+chance assumes the attacker already controls the starting point, so never compare it with the exposure of `run`. It
+does not predict what ARTEX or any other tool will do.
 
 Reports describe how to attack the organisation. Do not commit, upload or share them.
 

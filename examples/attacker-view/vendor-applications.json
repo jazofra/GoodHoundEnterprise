@@ -194,8 +194,12 @@
       "step": 1,
       "link": "IDENTITY AUTOMATION@CONTOSO - AZMGGrantRole -> CONTOSO (ENTRA ID)",
       "source": "AZSP-IDENTITY-AUTOMATION-DEMO",
-      "kind": "AZMGGrantRole",
-      "target": "AZTENANT-CONTOSO-DEMO",
+      "kinds": [
+        "AZMGGrantRole"
+      ],
+      "targets": [
+        "AZTENANT-CONTOSO-DEMO"
+      ],
       "listed_paths_blocked": 3,
       "starts_closed": 1,
       "chance_removed": 0.403756,
@@ -207,8 +211,12 @@
       "step": 2,
       "link": "NORTHWIND REMOTE SUPPORT@CONTOSO - AZMGAddMember -> AZURE PLATFORM TEAM@CONTOSO",
       "source": "AZSP-NORTHWIND-REMOTE-SUPPORT-DEMO",
-      "kind": "AZMGAddMember",
-      "target": "AZGROUP-PLATFORM-DEMO",
+      "kinds": [
+        "AZMGAddMember"
+      ],
+      "targets": [
+        "AZGROUP-PLATFORM-DEMO"
+      ],
       "listed_paths_blocked": 2,
       "starts_closed": 1,
       "chance_removed": 0.367007,

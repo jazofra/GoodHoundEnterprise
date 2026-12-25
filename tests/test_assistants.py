@@ -78,4 +78,7 @@ def test_the_skill_names_options_and_report_fields_that_exist():
     for extra in extras:
         assert " ".join(extra[:2]) in text
         build_parser().parse_args(base + extra)
+    view = re.search(r"^goodhound-enterprise (attacker-view .*)$", text, re.M)
+    assert view is not None and "_AttackerView.md" in text
+    build_parser().parse_args(view[1].split())
     build_parser().parse_args(["fleet", "--backend", "demo", "--dry-run"])

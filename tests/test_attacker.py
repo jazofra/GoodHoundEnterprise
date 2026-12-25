@@ -103,7 +103,7 @@ async def test_vendor_applications_of_the_demo():
     first = v.starts[0]
     assert [r.so_far for r in first.routes] == sorted(r.so_far for r in first.routes)
     assert first.routes[-1].so_far == pytest.approx(first.chance)  # all four paths are listed
-    assert v.fixes[0].hop.kind == "AZMGGrantRole" and v.fixes[0].routes_blocked == 3
+    assert v.fixes[0].kinds == ["AZMGGrantRole"] and v.fixes[0].routes_blocked == 3
     assert v.fixes[-1].left == 0
 
 
@@ -130,7 +130,7 @@ async def test_okta_applications():
 
 
 async def test_no_applications_is_an_error_not_good_news():
-    with pytest.raises(QueryError, match="No application"):
+    with pytest.raises(QueryError, match="No application.*Platforms searched: Active Directory"):
         await view(build_demo_graph(), apps="vendor")
 
 
@@ -185,14 +185,14 @@ async def test_named_starting_points_are_always_listed():
 async def test_fixes_nobody_can_make_are_not_offered():
     v = await view(start_from=["USER0200@CONTOSO.LOCAL"])  # nothing but Domain Users
     assert v.starts[0].routes[0].path.hops[0].kind == "MemberOf"
-    assert v.fixes and all("DOMAIN USERS" not in f.hop.target.name for f in v.fixes)
+    assert v.fixes and all("DOMAIN USERS" not in f.target for f in v.fixes)
     g, target = tenant()
     registration = g.add("REG", "REG", "AZApp")
     principal = app(g, "SP")
     g.link(registration, "AZRunsAs", principal)
     g.link(principal, "AZMGGrantRole", target)
     fixes = (await view(g, start_from=["REG"])).fixes
-    assert [f.hop.kind for f in fixes] == ["AZMGGrantRole"]
+    assert [f.kinds for f in fixes] == [["AZMGGrantRole"]]
     assert "AZRunsAs" in NOT_REMOVABLE
 
 
@@ -207,7 +207,95 @@ async def test_the_first_fix_is_the_best_single_removal():
     assert v.fixes[0].left == pytest.approx(best)
 
 
+def broad_application(g, *kinds, count=6):
+    """An application with tenant-wide permissions: BloodHound draws one relationship per object."""
+    vendor = app(g, "VENDOR")
+    for kind in kinds:
+        for i in range(count):
+            role = g.add(f"{kind}-{i}", f"{kind} {i}", "AZRole", tier_zero=True)
+            g.link(vendor, kind, role)
+    return vendor
+
+
+async def test_a_permission_over_every_admin_role_is_one_fix():
+    g, _ = tenant()
+    broad_application(g, "AZMGGrantRole")
+    v = await view(g, apps="vendor")
+    assert [(len(f.hops), f.left) for f in v.fixes] == [(6, 0.0)]
+    assert v.fixes[0].text == "VENDOR - AZMGGrantRole -> AZMGGrantRole 0 and 5 more"
+    assert v.fixes[0].routes_blocked == len(v.routes) == 5
+    doc = json.loads(attacker_report.to_json(v))["fixes"][0]
+    assert doc["kinds"] == ["AZMGGrantRole"] and len(doc["targets"]) == 6 and doc["query"].endswith("LIMIT 100")
+    assert "is one fix" in attacker_report.to_markdown(v) and "and 5 more" in attacker_report.to_html(v)
+
+
+async def test_several_broad_permissions_go_together_when_no_single_one_helps():
+    g, _ = tenant()
+    broad_application(g, "AZMGGrantRole", "AZMGAddMember")
+    fixes = (await view(g, apps="vendor")).fixes
+    assert [f.kinds for f in fixes] == [["AZMGAddMember", "AZMGGrantRole"]] and fixes[0].left == 0
+
+
+async def test_the_headline_says_when_no_single_change_helps():
+    g, target = tenant()
+    vendor = app(g, "VENDOR")
+    for i in range(6):
+        group = g.add(f"G{i}", f"G{i}", "AZGroup")
+        g.link(vendor, "AZMemberOf", group)
+        g.link(group, "AZGlobalAdmin", target)
+    v = await view(g, apps="vendor")
+    assert not v.fixes and "No single change" in attacker_report.to_stdout(v)
+
+
 # ---------------------------------------------------------------- incomplete searches
+
+
+class Rejecting(DemoExecutor):
+    """Refuses the queries that ``refuse`` picks, for good or as a timeout."""
+
+    def __init__(self, graph, refuse, error=QueryError):
+        super().__init__(graph)
+        self.refuse, self.error = refuse, error
+
+    async def run(self, query):
+        if self.refuse(query):
+            raise self.error("refused")
+        return await super().run(query)
+
+
+async def test_applications_without_rights_are_not_counted_when_asked_one_by_one():
+    g, target = tenant()
+    g.link(app(g, "VENDOR"), "AZMGGrantRole", target)
+    app(g, "IDLE")
+    app(g, "GRAPH", "f8cdef31-a31e-4b4a-93e4-5f571e91255a")
+    refusing = Rejecting(g, lambda q: "ORDER BY s.objectid" in q and "RETURN p" in q)
+    v = await view(executor=refusing, apps="vendor")
+    assert len(v.starts) == v.apps_searched == 1 and not v.apps_skipped
+
+
+async def test_a_failed_search_for_likelier_paths_is_reported():
+    graph = build_demo_graph()
+    refusing = Rejecting(graph, lambda q: "hortestPath" in q and "HasSession" not in q, RetryableQueryError)
+    v = await view(executor=refusing, start_from=["DOMAIN USERS@CONTOSO.LOCAL"])
+    assert v.starts[0].incomplete and "paths may be missing" in attacker_report.to_stdout(v)
+
+
+async def test_no_path_is_not_an_all_clear_when_longer_ones_cannot_be_searched():
+    g, target = tenant()
+    at = app(g, "VENDOR")
+    for i in range(5):
+        group = g.add(f"G{i}", f"G{i}", "AZGroup")
+        g.link(at, "AZMemberOf", group)
+        at = group
+    g.link(at, "AZGlobalAdmin", target)
+    refusing = Rejecting(g, lambda q: "hortestPath" in q and "Tag_Tier_Zero))" not in q)
+    v = await view(executor=refusing, start_from=["VENDOR"], config=settings(max_hops=3))
+    assert v.without[0].incomplete and "not an all-clear" in attacker_report.to_stdout(v)
+
+
+async def test_a_tier_zero_object_does_not_hide_what_happened_to_the_others():
+    v = await view(start_from=["ADATUM DIRECTORY SYNC@CONTOSO", "TAILWIND SURVEYS@CONTOSO"])
+    assert "From TAILWIND SURVEYS@CONTOSO: no path to Tier Zero was found" in attacker_report.to_stdout(v)
 
 
 class Failing(DemoExecutor):

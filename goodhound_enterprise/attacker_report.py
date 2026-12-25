@@ -40,11 +40,14 @@ def _headline(v: AttackerView) -> str:
     """The answer in one or two sentences."""
     target = _target(v)
     if not v.starts:
-        if v.targets:
-            return f"{_names(v.targets)}: already {target}, so whoever controls it needs no path."
+        already = f"{_names(v.targets)}: already {target}, so whoever controls it needs no path." if v.targets else ""
         if v.inconclusive:
-            return f"No path to {target} was found, but part of the search failed or was cut short: this is not an all-clear."
-        return f"No path to {target} was found from there."
+            none = f"No path to {target} was found, but part of the search failed or was cut short: this is not an all-clear."
+        else:
+            none = f"No path to {target} was found from there."
+        if not already:
+            return none
+        return f"{already} From {_names(v.without)}: {none[0].lower()}{none[1:]}" if v.without else already
     first = v.starts[0]
     text = (
         f"From {first.node.display}, an attacker who tries every visible path has a "
@@ -57,6 +60,8 @@ def _headline(v: AttackerView) -> str:
             f" Close first: {fix.text}. It blocks {fix.routes_blocked} of the {len(v.routes)} listed "
             f"path{'s' if len(v.routes) != 1 else ''} and takes the {average}chance from {_pct(v.chance)} to {_pct(fix.left)}."
         )
+    else:
+        text += " No single change lowers that: the paths are too many and too different."
     if v.targets:
         text += f" Already {target}, so no path is needed: {_names(v.targets, 3)}."
     return text
@@ -176,6 +181,11 @@ def _fix_note(v: AttackerView) -> str:
     note += (
         ". Relationships nobody can remove, such as an application running as its service principal, are not offered."
     )
+    if any(len(f.hops) > 1 for f in v.fixes):
+        note += (
+            " A permission or role that one holder has over several objects is one fix, because it is granted and "
+            "removed once."
+        )
     if v.fixes and v.fixes[-1].left >= 0.0005 and len(v.fixes) < v.asked_fixes:
         note += " The list ends early because no single further fix lowers the chance."
     return note
@@ -288,9 +298,9 @@ def to_json(v: AttackerView) -> str:
             {
                 "step": i,
                 "link": f.text,
-                "source": f.hop.source.objectid,
-                "kind": f.hop.kind,
-                "target": f.hop.target.objectid,
+                "source": f.source.objectid,
+                "kinds": f.kinds,
+                "targets": list(dict.fromkeys(h.target.objectid for h in f.hops)),
                 "listed_paths_blocked": f.routes_blocked,
                 "starts_closed": f.starts_closed,
                 "chance_removed": round(f.removed, 6),
@@ -355,8 +365,8 @@ def to_html(v: AttackerView) -> str:
             fixes = [
                 [
                     e(row[0]),
-                    f"<span class='path'><strong>{e(f.hop.source.display)}</strong><span class='edge'>{e(f.hop.kind)}"
-                    f"</span>{e(f.hop.target.display)}</span>{cypher(f.query)}",
+                    f"<span class='path'><strong>{e(f.source.display)}</strong><span class='edge'>{e(', '.join(f.kinds))}"
+                    f"</span>{e(f.target)}</span>{cypher(f.query)}",
                     *map(e, row[2:]),
                 ]
                 for row, f in zip(rows, v.fixes, strict=True)

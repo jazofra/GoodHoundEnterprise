@@ -417,6 +417,9 @@ target's current members are reported separately and are not start nodes.
   their groups: that group's routes with the universal groups'. A user in two departments is counted at
   the better one; combining both would push it slightly higher, so this too is a lower bound. The less
   than 1% of users outside a universal group are credited with its routes.
+- **One grant can be several relationships.** BloodHound draws one relationship per admin role for an application that can
+  grant roles. Weakest links and the remediation plan score each relationship on its own, so they can miss that removing the
+  permission removes them all. The [attacker's view](ATTACKER_VIEW.md) counts it as one fix.
 - **Accounts as start nodes.** Rights that accounts hold themselves are always searched on Okta, GitHub, CyberArk and SQL
   Server, and with `--include-users` in AD and Entra ID. Their holders are counted together with the groups', so nobody
   counts twice. Above 2,000 such accounts they are added on top instead, and exposure is flagged as an estimate.

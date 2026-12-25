@@ -28,6 +28,11 @@ A sample is in [`examples/attacker-view/`](../examples/attacker-view/vendor-appl
   unlikely ones.
 - **Already Tier Zero**: starting points that need no path at all. The summary at the top names them.
 
+A permission or role that one holder has over many objects counts as one fix. BloodHound draws
+[one relationship per admin role][grant-role] for an application that can grant roles, but the permission is removed once.
+If an application holds several broad Microsoft Graph permissions and removing one changes nothing, they are offered
+together.
+
 Some relationships are never offered as a fix because nobody can remove them, such as an application running as its service
 principal, or membership of Domain Users.
 
@@ -73,4 +78,5 @@ application that can matter as much.
 - It has been tested on synthetic data, not on a live tenant.
 
 [ms]: https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/
+[grant-role]: https://bloodhound.specterops.io/resources/edges/az-mg-grant-role
 [ms-apps]: https://learn.microsoft.com/en-us/troubleshoot/entra/entra-id/governance/verify-first-party-apps-sign-in
