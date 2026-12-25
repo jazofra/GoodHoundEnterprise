@@ -102,6 +102,7 @@ The same requests work everywhere. Name the skill if the assistant does not pick
 |---|---|
 | "Use the goodhound-enterprise skill to run a report on https://YOUR-TENANT.bloodhoundenterprise.io and tell me what to fix first." | Runs the command and explains the result |
 | "Explain the newest report in ghe-reports. What changed since the last run?" | Reads the report, no BloodHound needed |
+| "Use the goodhound-enterprise skill. A vendor of ours was breached: what could their applications reach?" | Runs the [attacker's view](ATTACKER_VIEW.md) and explains it |
 | "Check the fixes in the newest report in BloodHound and write the remediation plan." | Starts one agent for each of the first 5 plan steps and the top 3 paths, re-checks their answers and writes the plan |
 
 - **A large tenant can take hours.** Run `goodhound-enterprise run` in your own terminal and ask about the report

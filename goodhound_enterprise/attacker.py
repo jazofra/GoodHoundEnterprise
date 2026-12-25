@@ -24,7 +24,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import Counter
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -35,12 +35,15 @@ from .config import HUNTER_MAX_LIMIT, REMEDIATION_HINTS, Settings
 from .graph import AttackPath, Edge, Graph, Hop, Node
 from .platforms import (
     DUAL_CONTROL_GATED_EDGES,
+    GRAPH_PERMISSIONS,
     NOT_REMOVABLE,
+    ONE_GRANT,
     OWNER_VENDOR,
     PLATFORMS,
     Application,
     Platform,
     application_of_label,
+    platform,
 )
 from .risk import AttackGraph, EdgeKey, RiskContext
 from .source import CypherGraphSource, Rights
@@ -96,25 +99,44 @@ class StartPoint:
 
 @dataclass
 class Fix:
-    """One relationship to remove, scored once the earlier fixes are done."""
+    """One change to make, scored once the earlier fixes are done: a relationship to remove, or a grant
+    that BloodHound shows as one relationship per object it reaches (``platforms.ONE_GRANT``)."""
 
-    hop: Hop
+    hops: tuple[Hop, ...]  # what it removes: one relationship, or all those of the grant on a visible path
     routes_blocked: int  # listed paths that use it and that no earlier fix blocked
     starts_closed: int  # starting points left without any visible path
     removed: float  # how far it lowers the average chance
     left: float  # average chance after it and every earlier fix
 
     @property
+    def source(self) -> Node:
+        return self.hops[0].source
+
+    @property
+    def kinds(self) -> list[str]:
+        return sorted({h.kind for h in self.hops})
+
+    @property
+    def target(self) -> str:
+        names = list(dict.fromkeys(h.target.display for h in self.hops))
+        return names[0] if len(names) == 1 else f"{names[0]} and {len(names) - 1} more"
+
+    @property
     def text(self) -> str:
-        return f"{self.hop.source.display} - {self.hop.kind} -> {self.hop.target.display}"
+        return f"{self.source.display} - {', '.join(self.kinds)} -> {self.target}"
 
     @property
     def hint(self) -> str:
-        return REMEDIATION_HINTS.get(self.hop.kind, "Review and remove this relationship if it is not required.")
+        if len(self.kinds) > 1:
+            return "Remove the application's Microsoft Graph write permissions: each one is a way in by itself."
+        return REMEDIATION_HINTS.get(self.kinds[0], "Review and remove this relationship if it is not required.")
 
     @property
     def query(self) -> str:
-        return cypher.view_path([(self.hop.source.objectid, self.hop.kind, self.hop.target.objectid)])
+        if len(self.hops) == 1:
+            hop = self.hops[0]
+            return cypher.view_path([(hop.source.objectid, hop.kind, hop.target.objectid)])
+        return cypher.outbound(self.source.objectid, self.kinds)
 
 
 @dataclass
@@ -248,6 +270,9 @@ class _Explorer:
             start.incomplete = True
             log.warning("Paths of %s over the hop limit are unknown: %s", node.display, str(exc)[:200])
             return
+        if self.source.stitch_unsupported:  # nobody can say whether a longer path exists
+            start.incomplete = True
+            return
         prefix = _prefix(self.ctx, around, node, settings.max_hops)
         if prefix is None or not prefix.at_limit:
             return
@@ -289,39 +314,69 @@ async def _target_applications(source: CypherGraphSource, label: str) -> AsyncIt
         after = page[-1].objectid
 
 
+Change = frozenset[EdgeKey]  # the relationships that one change removes
+
+
+def _changes(graphs: Sequence[AttackGraph], removed: Iterable[EdgeKey], *, whole: bool) -> dict[EdgeKey, Change]:
+    """The change behind each relationship that is not removed on its own: those of one grant go together.
+
+    ``whole``: all the Microsoft Graph permissions of one application are one change.
+    """
+    grants: dict[tuple[str, str], set[EdgeKey]] = {}
+    for key in {key for graph in graphs for key in graph.keys}.difference(removed):
+        source, kind, _ = key
+        if kind in ONE_GRANT:
+            name = "Microsoft Graph" if whole and kind in GRAPH_PERMISSIONS else kind
+            grants.setdefault((source, name), set()).add(key)
+    return {key: frozenset(keys) for keys in grants.values() if len(keys) > 1 for key in keys}
+
+
+def _gains(
+    graphs: Sequence[AttackGraph], removed: Sequence[EdgeKey], settings: Settings, *, whole: bool
+) -> dict[Change, float]:
+    """How far each possible change lowers the chance, summed over the graphs."""
+    grouped = _changes(graphs, removed, whole=whole)
+    gain: dict[Change, float] = {}
+    for graph in graphs:
+        chance, effects = graph.removal_effects(settings, removed)
+        for key, left in effects.items():
+            if key not in grouped and _removable(graph.hop(key)):
+                change = frozenset({key})
+                gain[change] = gain.get(change, 0.0) + chance - left
+        for change in {grouped[key] for key in graph.keys if key in grouped}:
+            left = graph.reach(settings, [*removed, *change]).probability
+            gain[change] = gain.get(change, 0.0) + chance - left
+    return gain
+
+
 def _plan_fixes(starts: Sequence[StartPoint], routes: Sequence[Route], steps: int, settings: Settings) -> list[Fix]:
-    """The best single fix, then the best one once that is done, and so on.
+    """The best single change, then the best one once that is done, and so on.
 
     Best = lowers the chance that any visible path works the most, averaged over the starting points (each is
-    as likely to be the one that is lost). On a tie, the fix that blocks more of the listed paths.
+    as likely to be the one that is lost). On a tie, the change that blocks more of the listed paths.
     """
     graphs = [s.graph for s in starts if s.graph is not None]
     fixes: list[Fix] = []
     removed: list[EdgeKey] = []
     open_routes = [r.keys for r in routes]
     while graphs and len(fixes) < steps:
-        now: list[float] = []
-        gain: dict[EdgeKey, float] = {}
-        hops: dict[EdgeKey, Hop] = {}
-        for graph in graphs:
-            chance, effects = graph.removal_effects(settings, removed)
-            now.append(chance)
-            for key, left in effects.items():
-                hop = hops.setdefault(key, graph.hop(key))
-                if _removable(hop):
-                    gain[key] = gain.get(key, 0.0) + chance - left
-        if not gain:
+        now = [graph.reach(settings, removed).probability for graph in graphs]
+        for whole in (False, True):  # an application with several broad permissions may need all of them gone
+            gain = _gains(graphs, removed, settings, whole=whole)
+            blocked = {change: sum(not change.isdisjoint(keys) for keys in open_routes) for change in gain}
+            best = min(gain, key=lambda c: (-round(gain[c], 9), -blocked[c], sorted(c)), default=None)
+            if best is not None and gain[best] / len(graphs) >= MIN_GAIN:
+                break
+        else:
             break
-        blocked = {key: sum(key in keys for keys in open_routes) for key in gain}
-        best = min(gain, key=lambda k: (-round(gain[k], 9), -blocked[k], k))
-        if gain[best] / len(graphs) < MIN_GAIN:
-            break
-        removed.append(best)
+        assert best is not None
+        removed += sorted(best)
         after = [graph.reach(settings, removed).probability for graph in graphs]
         closed = sum(a <= 1e-12 < b for a, b in zip(after, now, strict=True))
         average = sum(after) / len(after)
-        fixes.append(Fix(hops[best], blocked[best], closed, sum(now) / len(now) - average, average))
-        open_routes = [keys for keys in open_routes if best not in keys]
+        hops = tuple(next(g.hop(key) for g in graphs if key in g.keys) for key in sorted(best))
+        fixes.append(Fix(hops, blocked[best], closed, sum(now) / len(now) - average, average))
+        open_routes = [keys for keys in open_routes if best.isdisjoint(keys)]
     return fixes
 
 
@@ -382,7 +437,11 @@ async def attacker_view(
         labels = [label for label in labels if (await source.query(cypher.has_nodes([label]))).nodes]
         if not labels:
             # An empty report would read as good news that nothing supports.
-            raise QueryError("No application (Entra ID service principal or Okta application) was found in this tenant")
+            searched_on = ", ".join(platform(name).title for name in ("AD", *extensions))
+            raise QueryError(
+                "No application (Entra ID service principal or Okta application) was found. "
+                f"Platforms searched: {searched_on}"
+            )
 
         def wanted_application(node: Node, label: str) -> bool:
             application = application_of_label(label)
@@ -404,7 +463,8 @@ async def attacker_view(
             async for page in source.iter_direct_rights(label, kinds):
                 batch: list[tuple[StartPoint, Rights]] = []
                 for rights in page:
-                    if not rights[0].tier_zero and wanted_application(rights[0], label):
+                    holds_none = isinstance(rights[1], list) and not rights[1]  # asked one by one: all are listed
+                    if not holds_none and not rights[0].tier_zero and wanted_application(rights[0], label):
                         start = points[rights[0].objectid] = StartPoint(rights[0], _owner(rights[0]))
                         batch.append((start, rights))
                 await asyncio.gather(*(search(start, first) for start, (_, first) in batch))
@@ -425,7 +485,7 @@ async def attacker_view(
         start.chance = max(start.chance, ranked[-1].so_far if ranked else 0.0)
         start.routes = [Route(r.path, r.so_far) for r in ranked]
         start.incomplete = start.incomplete or not complete
-    truncated = set(source.possibly_truncated)
+    truncated = {*source.possibly_truncated, *source.reliable_search_failed, *source.single_path_fallbacks}
     for start in points.values():
         behind = start.graph.nodes.keys() if start.graph is not None else set()
         start.incomplete = start.incomplete or start.node.objectid in truncated or bool(truncated & behind)

@@ -270,7 +270,7 @@ safety controls. The `fleet` command only works with Claude; for other models, s
 ## Agentic mode
 
 A bundled skill teaches an assistant the same method, on whichever model you pick there. It works in GitHub Copilot,
-OpenAI Codex, OpenCode and Claude Code. The assistant turns the CLI's JSON into a remediation plan, digs into
+OpenAI Codex, OpenCode and Claude Code. The assistant turns the CLI's report into a remediation plan, digs into
 individual paths with Hunter's typed tools, and falls back to doing the analysis by hand when the CLI is not
 available. Two agents, `ghe-link-investigator` and `ghe-path-validator`, let it hand out the investigation over the
 session's single Hunter connection.

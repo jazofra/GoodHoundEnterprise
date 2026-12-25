@@ -557,6 +557,24 @@ NOT_REMOVABLE: frozenset[str] = frozenset(
     }
 )
 
+#: Microsoft Graph permissions of an application. BloodHound draws one relationship per object they reach
+#: (``AZMGGrantRole`` points at every admin role), but the permission is granted, and removed, once.
+GRAPH_PERMISSIONS: frozenset[str] = frozenset(
+    {"AZMGAddMember", "AZMGAddOwner", "AZMGAddSecret", "AZMGGrantAppRoles", "AZMGGrantRole"}
+)
+
+#: Relationships that one holder gets from a single grant, whatever the number of targets: one change
+#: removes them all.
+ONE_GRANT: frozenset[str] = GRAPH_PERMISSIONS | {
+    "Okta_SuperAdmin",
+    "Okta_OrgAdmin",
+    "Okta_AppAdmin",
+    "Okta_GroupAdmin",
+    "Okta_GroupMembershipAdmin",
+    "Okta_HelpDeskAdmin",
+    "Okta_MobileAdmin",
+}
+
 # --------------------------------------------------------------------------
 # One person, several accounts
 # --------------------------------------------------------------------------
